@@ -81,7 +81,12 @@ function describe(a, parent, controls, auto = true) {
     info.append(el("p", "Tag erstellen: " + a.args.name + " (" + a.args.color + ")"));
     return;
   }
-  if (a.function !== "change_tags" || a.status !== "pending") return;
+  if (a.function !== "change_tags" || a.status !== "pending") {
+    if (a.status === "pending") {
+      info.append(el("p", "Vorgeschlagene Argumente:"), el("pre", JSON.stringify(a.args, null, 2)));
+    }
+    return;
+  }
   for (const c of controls) c.disabled = true;
   const key = a.id + ":" + a.version;
   async function load() {

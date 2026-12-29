@@ -83,3 +83,14 @@ test("denial requires confirmation and sends the exact action version", async ()
   assert.equal(request.options.headers["X-CSRF-Token"], "synthetic-csrf");
   assert.equal(f.requests.some(r => r.url === "/api/approve"), false);
 });
+
+test("generic pending actions show their arguments before approval", () => {
+  const f = fixture();
+  const parent = {children: [], append(...children) { this.children.push(...children); }};
+  const action = {function: "classify_message", status: "pending",
+    args: {reference: "demo:1", labels: ["Invoice"]}};
+  f.context.describe(action, parent, []);
+  const info = parent.children[0];
+  assert.equal(info.children[0].textContent, "Vorgeschlagene Argumente:");
+  assert.deepEqual(JSON.parse(info.children[1].textContent), action.args);
+});
