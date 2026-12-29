@@ -44,6 +44,15 @@ try {
     }
     if (-not $ownsMutex) { return }
 
+    . (Join-Path $project 'desktop-ownership.ps1')
+    # An existing listener cannot be tied to a process started by this click.
+    & $python (Join-Path $project 'service_probe.py') assistant
+    if ($LASTEXITCODE -eq 0) {
+        throw 'Private AI läuft bereits. Öffne die Oberfläche bei Bedarf manuell.'
+    }
+    if ($LASTEXITCODE -ne 1) {
+        throw 'Der lokale Assistent-Port ist belegt oder konnte nicht geprüft werden.'
+    }
     if (-not (Test-PrivateAIReady)) {
         # A minimized supervisor console lets the user stop its services with Ctrl+C.
         $launchArguments = @('launch.py')
@@ -62,6 +71,9 @@ try {
             Start-Sleep -Seconds 2
         }
     }
+    if ($null -eq $child -or -not (Test-PrivateAIListenerOwnership -Supervisor $child)) {
+        throw 'Die Herkunft des lokalen Assistenten konnte nicht geprüft werden. Der Browser wird nicht geöffnet.'
+    }
     Start-Process 'http://127.0.0.1:8765/'
 } catch {
     # A shortcut has no visible console. Show a local error dialog instead.
@@ -73,3 +85,4 @@ try {
     if ($ownsMutex -and $null -ne $mutex) { $mutex.ReleaseMutex() }
     if ($null -ne $mutex) { $mutex.Dispose() }
 }
+

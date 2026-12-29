@@ -13,7 +13,7 @@ From this directory, run:
 For a one-click Windows launch, create the desktop shortcut with
 `.\install-desktop-shortcut.ps1`. Double-click **Private AI** on your desktop
 to start the services and open the companion. The launcher reuses healthy
-services. Open WebUI is also started when its `.webui-venv` installation is present.
+services. The browser opens only after the listener is linked to the newly started supervisor. If the assistant is already running, the launcher asks you to open it manually. Open WebUI is also started when its `.webui-venv` installation is present.
 Restore the minimized supervisor console and press Ctrl+C to stop
 the services it started. Use `-WhatIf` on the installer to preview its destination.
 
@@ -82,3 +82,4 @@ node --test tests/bridge.test.cjs
 ```
 
 The smoke test uses synthetic mail and real local inference. Actual Thunderbird pairing and end-to-end testing against your accounts require installing and authorizing the extension.
+
