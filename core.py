@@ -85,6 +85,7 @@ def init():
           created REAL NOT NULL, updated REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS turns (
           id TEXT PRIMARY KEY, role TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL);
+        CREATE INDEX IF NOT EXISTS turns_created ON turns(created);
         """)
 
 
@@ -246,9 +247,13 @@ def add_turn(role, content):
         db.execute("INSERT INTO turns VALUES (?,?,?,?)", (uid(), role, content, time.time()))
 
 
-def turns():
+def turns(limit=None):
     with connect() as db:
-        return [dict(r) for r in db.execute("SELECT * FROM turns ORDER BY created")]
+        if limit is None:
+            return [dict(r) for r in db.execute("SELECT * FROM turns ORDER BY created")]
+        rows = db.execute("SELECT * FROM turns ORDER BY created DESC LIMIT ?",
+                          (max(0, int(limit)),)).fetchall()
+        return [dict(r) for r in reversed(rows)]
 
 
 def cleanup(clear=False):
