@@ -85,7 +85,6 @@ def init():
           created REAL NOT NULL, updated REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS turns (
           id TEXT PRIMARY KEY, role TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL);
-        CREATE INDEX IF NOT EXISTS actions_status_created ON actions(status, created DESC);
         CREATE INDEX IF NOT EXISTS turns_created ON turns(created);
         """)
 
