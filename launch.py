@@ -6,13 +6,15 @@ import sys
 import time
 from pathlib import Path
 
-import httpx
 import core
+from desktop_guard import ensure_assistant
 from process_util import stop_tree
+from service_probe import status
 
 p = argparse.ArgumentParser()
 p.add_argument("--webui", action="store_true", help="Also start Open WebUI")
 p.add_argument("--demo", action="store_true", help="Use synthetic email")
+p.add_argument("--desktop", action="store_true", help="Require owned assistant for desktop startup")
 args = p.parse_args()
 root = core.ROOT
 logdir = core.DATA / "logs"
@@ -23,13 +25,11 @@ children, logs = [], []
 flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
-def reachable(url, expected=None):
-    try:
-        with httpx.Client(timeout=2, trust_env=False) as c:
-            r = c.get(url)
-            return r.status_code == 200 and (not expected or expected in r.text[:2000])
-    except httpx.HTTPError:
-        return False
+def ready(name):
+    state = status(name)
+    if state == "conflict":
+        raise RuntimeError(name + " port is occupied by an unexpected service")
+    return state == "ready"
 
 
 def start(name, command, env=None):
@@ -38,11 +38,12 @@ def start(name, command, env=None):
     child = subprocess.Popen(command, cwd=root, env=env, stdout=log, stderr=log,
                              creationflags=flags)
     children.append((name, child))
+    return child
 
 
-def wait(url, name, expected=None):
+def wait(name):
     for _ in range(120):
-        if reachable(url, expected):
+        if ready(name):
             return
         if any(c.poll() is not None for n, c in children if n == name):
             raise RuntimeError(name + " exited. Check " + str(logdir))
@@ -51,24 +52,23 @@ def wait(url, name, expected=None):
 
 
 try:
-    if not reachable("http://127.0.0.1:11435/api/version", "version"):
+    if not ready("ollama"):
         start("ollama", ["ollama", "serve"], {**os.environ, "OLLAMA_HOST": "127.0.0.1:11435",
             "OLLAMA_NO_CLOUD": "1", "OLLAMA_MODELS": str(models)})
-        wait("http://127.0.0.1:11435/api/version", "ollama", "version")
-    if not reachable("http://127.0.0.1:8765/"):
-        start("assistant", [sys.executable, str(root / "run.py")] + (["--demo"] if args.demo else []),
-              {**os.environ, "LOCAL_AI_OFFLINE_GUARD": "1",
-               "PYTHONPATH": str(root / "local_guard") + os.pathsep + os.environ.get("PYTHONPATH", "")})
-        wait("http://127.0.0.1:8765/", "assistant")
-    else:
-        print("Assistant already running; its existing mailbox mode is unchanged.", flush=True)
+        wait("ollama")
+    ensure_assistant(
+        args.desktop, ready, start, wait,
+        [sys.executable, str(root / "run.py")] + (["--demo"] if args.demo else []),
+        {**os.environ, "LOCAL_AI_OFFLINE_GUARD": "1",
+         "PYTHONPATH": str(root / "local_guard") + os.pathsep + os.environ.get("PYTHONPATH", "")},
+    )
     if args.webui:
-        if not reachable("http://127.0.0.1:8088/health"):
+        if not ready("webui"):
             import runpy
             config = runpy.run_path(str(root / "start_webui.py"))
             command, env = config["configuration"]()
             start("webui", command, env)
-            wait("http://127.0.0.1:8088/health", "webui")
+            wait("webui")
     print("Assistant: http://127.0.0.1:8765", flush=True)
     if args.webui:
         print("Open WebUI: http://127.0.0.1:8088", flush=True)
@@ -86,3 +86,4 @@ finally:
         stop_tree(child)
     for log in logs:
         log.close()
+

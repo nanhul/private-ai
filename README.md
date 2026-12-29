@@ -10,6 +10,13 @@ From this directory, run:
 .\start-all.ps1 --webui
 ```
 
+For a one-click Windows launch, create the desktop shortcut with
+`.\install-desktop-shortcut.ps1`. Double-click **Private AI** on your desktop
+to start the services and open the companion. The launcher reuses healthy
+services. The browser opens only after the listener is linked to the newly started supervisor. If the assistant is already running, the launcher asks you to open it manually. Open WebUI is also started when its `.webui-venv` installation is present.
+Restore the minimized supervisor console and press Ctrl+C to stop
+the services it started. Use `-WhatIf` on the installer to preview its destination.
+
 Omit `--webui` for the companion interface alone. Open [the companion](http://127.0.0.1:8765) or [Open WebUI](http://127.0.0.1:8088). Use the admin token to unlock the companion. Credentials are protected with Windows DPAPI for the current Windows user. If needed, `credentials.py --show` displays the three setup tokens in your local terminal without creating a plaintext file. Create the first local Open WebUI administrator account if using WebUI. Select the local model and Private AI tool server in WebUI. Review staged actions in the companion.
 
 Press Ctrl+C in the launcher to stop the services it started. Existing services on the configured ports are reused. The dedicated Ollama instance uses port 11435 and leaves the usual port 11434 alone.
@@ -75,3 +82,4 @@ node --test tests/bridge.test.cjs
 ```
 
 The smoke test uses synthetic mail and real local inference. Actual Thunderbird pairing and end-to-end testing against your accounts require installing and authorizing the extension.
+

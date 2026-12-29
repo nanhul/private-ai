@@ -177,6 +177,11 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
+@app.get("/api/launcher-health")
+async def launcher_health():
+    return {"service": "private-ai-companion"}
+
+
 def equal(a, b):
     return isinstance(a, str) and hmac.compare_digest(a, b)
 
