@@ -235,6 +235,10 @@ async def index():
 async def js():
     return FileResponse(STATIC / "app.js", media_type="text/javascript")
 
+@app.get("/queue-filter.js")
+async def queue_filter_js():
+    return FileResponse(STATIC / "queue-filter.js", media_type="text/javascript")
+
 
 @app.get("/style.css")
 async def css():
@@ -341,6 +345,13 @@ async def approve(request: Request):
             await run_approved(a)
     asyncio.create_task(run_batch())
     return {"results": results}
+
+@app.post("/api/deny")
+async def deny(request: Request):
+    """Reject the exact pending version without invoking its function."""
+    body = await request.json()
+    return core.deny_action(body["id"], int(body["version"]))
+
 
 @app.post("/api/preview")
 async def preview(request: Request):

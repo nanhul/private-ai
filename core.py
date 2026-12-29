@@ -216,6 +216,19 @@ def lock_action(aid, version):
     return action(aid)
 
 
+def deny_action(aid, version):
+    """Record a human rejection without executing or deleting the pending action."""
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = decode(db.execute("SELECT * FROM actions WHERE id=?", (aid,)).fetchone())
+        if row["status"] != "pending" or row["version"] != version:
+            raise ValueError("Action is no longer at the requested pending version")
+        # A disabled function can still be denied. No function is invoked here.
+        db.execute("UPDATE actions SET status='denied',result=?,updated=? WHERE id=?",
+                   (dumps({"reason": "Denied by user; no execution."}), time.time(), aid))
+        return decode(db.execute("SELECT * FROM actions WHERE id=?", (aid,)).fetchone())
+
+
 def finish(aid, status, result):
     with connect() as db:
         db.execute("UPDATE actions SET status=?,result=?,updated=? WHERE id=? AND status='executing'",
@@ -249,7 +262,7 @@ def cleanup(clear=False):
     with connect() as db:
         if clear:
             db.execute("DELETE FROM turns")
-            db.execute("DELETE FROM actions WHERE status IN ('success','failed','uncertain')")
+            db.execute("DELETE FROM actions WHERE status IN ('success','failed','uncertain','denied')")
         else:
             db.execute("DELETE FROM turns WHERE created<?", (cutoff,))
-            db.execute("DELETE FROM actions WHERE updated<? AND status IN ('success','failed','uncertain')", (cutoff,))
+            db.execute("DELETE FROM actions WHERE updated<? AND status IN ('success','failed','uncertain','denied')", (cutoff,))

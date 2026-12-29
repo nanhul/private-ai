@@ -1,23 +1,89 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Private AI</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Private AI – Lokale Assistenz</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+  <script defer src="/queue-filter.js"></script>
+</head>
 <body>
-<header><h1>Private AI</h1><p>Local assistant and action control</p></header>
-<main>
-<section id="login"><h2>Sign in locally</h2><form id="loginForm"><label>Admin token <input id="token" type="password" required autocomplete="off"></label><button>Sign in</button></form></section>
-<div id="workspace" hidden>
-<p id="mode"></p><p id="notice" role="status"></p>
-<section><h2>Chat</h2><div id="turns"></div><form id="chatForm"><label>Message <textarea id="message" rows="3" required placeholder="Search my emails for active subscriptions"></textarea></label><button id="send">Send</button></form><div id="chatActions"></div></section>
-<section><h2>Action queue</h2><p>Review exact arguments. Approval starts execution immediately.</p>
-<button id="selectAll">Select all pending shown</button><button id="approveBatch">Approve selected</button><button id="refresh">Refresh</button><div id="actions"></div></section>
-<section><h2>Local search index</h2><p>Optional. Building an index copies message text into the local database. Only messages whose bodies can be read under the bridge settings are included. Rebuild to include new mail.</p>
-<p id="indexStatus"></p><button id="buildIndex">Build or rebuild index</button><button id="clearIndex">Delete index</button></section>
-<section><h2>MCP administration</h2><form id="settingsForm"><div id="policies"></div>
-<label>Local Ollama model <input id="model" required></label>
-<label>Optional decision model precision <select id="precision"><option value="int8">INT8 dynamic</option><option value="fp32">FP32</option><option value="fp16">FP16</option></select></label>
-<label>History retention in days <input id="days" type="number" min="1" max="3650" required></label>
-<label>Local mbox files by Thunderbird folder ID (JSON object)
-<textarea id="mbox" rows="5" spellcheck="false">{}</textarea></label>
-<p>Optional. Map folder IDs to absolute paths of existing local mbox files. Only unique Message-ID matches are read.</p>
-<button>Save settings</button></form><button id="clearHistory">Delete chat and completed action history</button></section>
-</div></main></body></html>
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">P</span><div><h1>Private AI</h1><p>Lokale Assistenz</p></div></div>
+    <p id="mode" class="connection" role="status"></p>
+  </header>
+  <main>
+    <section id="login" class="login-panel">
+      <p class="eyebrow">Lokaler Zugriff</p>
+      <h2>Bei Private AI anmelden</h2>
+      <p>Verwende deinen Admin-Token, um die lokale Oberfläche zu öffnen.</p>
+      <form id="loginForm">
+        <label for="token">Admin-Token</label>
+        <input id="token" type="password" required autocomplete="off">
+        <button type="submit">Anmelden</button>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <nav class="tabs" role="tablist" aria-label="Arbeitsbereiche">
+        <button type="button" id="tab-chat" role="tab" data-pane="chat" aria-controls="pane-chat" aria-selected="true">Chat</button>
+        <button type="button" id="tab-queue" role="tab" data-pane="queue" aria-controls="pane-queue" aria-selected="false" tabindex="-1">Aktionswarteschlange</button>
+        <button type="button" id="tab-admin" role="tab" data-pane="admin" aria-controls="pane-admin" aria-selected="false" tabindex="-1">MCP-Verwaltung</button>
+      </nav>
+      <p id="notice" role="status" aria-live="polite"></p>
+      <section id="pane-chat" class="pane" role="tabpanel" aria-labelledby="tab-chat">
+        <p class="eyebrow">Assistenz</p>
+        <h2>Chat</h2>
+        <p class="muted">Stelle Fragen zu deinen lokal verfügbaren E-Mails.</p>
+        <div id="turns" class="turns" aria-live="polite"></div>
+        <form id="chatForm" class="compose">
+          <label for="message">Deine Nachricht</label>
+          <textarea id="message" rows="3" required placeholder="Welche E-Mails weisen auf aktive Abonnements hin?"></textarea>
+          <button id="send" type="submit">Senden</button>
+        </form>
+        <div id="chatActions"></div>
+      </section>
+      <section id="pane-queue" class="pane" role="tabpanel" aria-labelledby="tab-queue" hidden>
+        <p class="eyebrow">Freigaben</p>
+        <h2>Aktionswarteschlange</h2>
+        <p class="muted">Prüfe die Details. Eine Freigabe startet die Ausführung sofort. Abgelehnte Aktionen werden nicht ausgeführt.</p>
+        <div id="queueFilters"></div>
+        <div class="toolbar">
+          <button id="selectAll" type="button" class="secondary">Sichtbare offene Aktionen auswählen</button>
+          <button id="approveBatch" type="button">Auswahl freigeben</button>
+          <button id="refresh" type="button" class="secondary">Aktualisieren</button>
+        </div>
+        <div id="actions"></div>
+      </section>
+      <section id="pane-admin" class="pane" role="tabpanel" aria-labelledby="tab-admin" hidden>
+        <p class="eyebrow">Konfiguration</p>
+        <h2>MCP-Verwaltung</h2>
+        <div class="subpanel">
+          <h3>Lokaler Suchindex</h3>
+          <p>Optional. Der Index speichert lesbare Nachrichtentexte lokal als Klartext. Baue ihn nach Änderungen neu auf.</p>
+          <p id="indexStatus" class="muted"></p>
+          <div class="toolbar">
+            <button id="buildIndex" type="button">Index aufbauen</button>
+            <button id="clearIndex" type="button" class="danger">Index löschen</button>
+          </div>
+        </div>
+        <form id="settingsForm" class="subpanel">
+          <h3>Funktionen und Modelle</h3>
+          <div id="policies" class="policies"></div>
+          <label for="model">Lokales Ollama-Modell</label>
+          <input id="model" required>
+          <label for="precision">Präzision des optionalen Entscheidungsmodells</label>
+          <select id="precision"><option value="int8">INT8 dynamisch</option><option value="fp32">FP32</option><option value="fp16">FP16</option></select>
+          <label for="days">Aufbewahrung in Tagen</label>
+          <input id="days" type="number" min="1" max="3650" required>
+          <label for="mbox">Lokale mbox-Dateien nach Thunderbird-Ordner-ID (JSON)</label>
+          <textarea id="mbox" rows="5" spellcheck="false">{}</textarea>
+          <p class="muted">Optional. Verwende absolute Pfade zu vorhandenen lokalen mbox-Dateien. Es werden nur eindeutige Message-ID-Treffer gelesen.</p>
+          <button type="submit">Einstellungen speichern</button>
+        </form>
+        <button id="clearHistory" type="button" class="danger">Chat und abgeschlossene Aktionen löschen</button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

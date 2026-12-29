@@ -1,0 +1,96 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const web = path.join(__dirname, "../web");
+const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
+const script = fs.readFileSync(path.join(web, "app.js"), "utf8");
+
+function fixture() {
+  const elements = new Map(), listeners = new Map(), requests = [];
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.attributes = {};
+      this.dataset = {};
+      this.classList = {toggle() {}};
+    }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    querySelectorAll() { return []; }
+    focus() { this.focused = true; }
+  }
+  for (const match of html.matchAll(/\bid="([^"]+)"/g)) elements.set(match[1], new Element("element"));
+  const document = {
+    hidden: false,
+    getElementById(id) {
+      if (!elements.has(id)) throw Error("Unknown element: " + id);
+      return elements.get(id);
+    },
+    createElement: tag => new Element(tag),
+    createTextNode: text => ({textContent: text}),
+    addEventListener(name, fn) { listeners.set("document:" + name, fn); }
+  };
+  const location = {hash: ""};
+  const window = {addEventListener(name, fn) { listeners.set(name, fn); }};
+  let confirmed = true;
+  const fetch = async (url, options) => {
+    if (url === "/api/session") return new Promise(() => {});
+    requests.push({url, options});
+    const data = url === "/api/state"
+      ? {actions: [], turns: [], policies: {}, index: {}, bridge_connected: true}
+      : {status: "denied"};
+    return {ok: true, status: 200, json: async () => data};
+  };
+  const context = vm.createContext({document, window, location, fetch,
+    confirm: () => confirmed, alert() {}, setInterval() {}});
+  vm.runInContext(script, context);
+  return {context, elements, requests, location, listeners, setConfirm(value) { confirmed = value; }};
+}
+
+test("panes support mouse and keyboard navigation", () => {
+  const f = fixture();
+  f.elements.get("tab-queue").onclick();
+  assert.equal(f.elements.get("pane-chat").hidden, true);
+  assert.equal(f.elements.get("pane-queue").hidden, false);
+  assert.equal(f.elements.get("tab-queue").attributes["aria-selected"], "true");
+  assert.equal(f.location.hash, "queue");
+  let prevented = false;
+  f.elements.get("tab-queue").onkeydown({key: "ArrowRight", preventDefault() { prevented = true; }});
+  assert.equal(prevented, true);
+  assert.equal(f.elements.get("pane-admin").hidden, false);
+  assert.equal(f.elements.get("tab-admin").focused, true);
+  assert.equal(f.elements.get("tab-queue").tabIndex, -1);
+});
+
+test("denial requires confirmation and sends the exact action version", async () => {
+  const f = fixture();
+  vm.runInContext('csrf = "synthetic-csrf";', f.context);
+  const action = {id: "synthetic-action", version: 3};
+  f.setConfirm(false);
+  await f.context.deny(action);
+  assert.equal(f.requests.length, 0);
+  f.setConfirm(true);
+  await f.context.deny(action);
+  const request = f.requests.find(r => r.url === "/api/deny");
+  assert.ok(request);
+  assert.deepEqual(JSON.parse(request.options.body), action);
+  assert.equal(request.options.headers["X-CSRF-Token"], "synthetic-csrf");
+  assert.equal(f.requests.some(r => r.url === "/api/approve"), false);
+});
+
+test("generic pending actions show their arguments before approval", () => {
+  const f = fixture();
+  const parent = {children: [], append(...children) { this.children.push(...children); }};
+  const action = {function: "classify_message", status: "pending",
+    args: {reference: "demo:1", labels: ["Invoice"]}};
+  f.context.describe(action, parent, []);
+  const info = parent.children[0];
+  assert.equal(info.children[0].textContent, "Vorgeschlagene Argumente:");
+  assert.deepEqual(JSON.parse(info.children[1].textContent), action.args);
+});
