@@ -58,3 +58,37 @@ The smoke tests require port 8766 to be free. The inference smoke test requires 
 ## Verification
 
 Run the Python and Thunderbird bridge tests for relevant changes. Use the synthetic smoke tests when changing integration behavior. Report any checks you could not run.
+
+GitHub Actions runs Python, JavaScript, PowerShell syntax, and
+synthetic bridge checks on pull requests and pushes to main.
+
+## Working here
+
+- Stay within the task. Report other problems instead of fixing them.
+- Test new or changed behavior automatically where possible. Done means that the quick checks and full tests pass. Say what you could not test.
+- Record decisions and surprises in the places listed above.
+
+**Stop and ask the maintainer,** in the pull request if there is one, when
+
+- the task conflicts with the product section, or needs more than it says or a different decision than recorded,
+- a check fails for reasons outside the task, or could only pass by skipping it or weakening a test,
+- you need a new dependency or outside service, or anything under "Never touch without asking".
+
+Until there is an answer, continue only with what does not depend on it.
+
+## Pull requests
+
+- One task, one branch, one pull request, squashed on merge. Never push to the main branch. Only exception: the maintainer may edit the text in `guide/` directly on GitHub.
+- The title is a Conventional Commit with a matching [gitmoji](https://gitmoji.dev) after the colon: `fix(monitor): 🐛 no alert after an automatic stop`
+- The builder never merges. A fresh agent that has not seen the builder's conversation reviews the change. It merges once all checks pass and every finding is fixed or withdrawn by the reviewer. The reviewer may fix small errors directly.
+- Every pull request requires an independent review.
+- A second, security-only review is required when changes affect
+  authentication, credentials, network exposure, authorization,
+  MCP action execution, filesystem access boundaries, or deployment
+  security.
+- Ordinary UI styling, documentation, and performance changes do
+  not require a second review unless they affect those boundaries.
+- Record security review findings and their resolution in the PR.
+- CI must pass before merging. Use synthetic data and no secrets.
+- If you cannot start a reviewer, or still disagree after two rounds of fixes, leave the pull request open and tell the maintainer.
+- Only the maintainer creates releases and tags or starts a deploy by hand.
