@@ -7,12 +7,14 @@ import time
 from pathlib import Path
 
 import core
+from desktop_guard import ensure_assistant
 from process_util import stop_tree
 from service_probe import status
 
 p = argparse.ArgumentParser()
 p.add_argument("--webui", action="store_true", help="Also start Open WebUI")
 p.add_argument("--demo", action="store_true", help="Use synthetic email")
+p.add_argument("--desktop", action="store_true", help="Require owned assistant for desktop startup")
 args = p.parse_args()
 root = core.ROOT
 logdir = core.DATA / "logs"
@@ -36,6 +38,7 @@ def start(name, command, env=None):
     child = subprocess.Popen(command, cwd=root, env=env, stdout=log, stderr=log,
                              creationflags=flags)
     children.append((name, child))
+    return child
 
 
 def wait(name):
@@ -53,13 +56,12 @@ try:
         start("ollama", ["ollama", "serve"], {**os.environ, "OLLAMA_HOST": "127.0.0.1:11435",
             "OLLAMA_NO_CLOUD": "1", "OLLAMA_MODELS": str(models)})
         wait("ollama")
-    if not ready("assistant"):
-        start("assistant", [sys.executable, str(root / "run.py")] + (["--demo"] if args.demo else []),
-              {**os.environ, "LOCAL_AI_OFFLINE_GUARD": "1",
-               "PYTHONPATH": str(root / "local_guard") + os.pathsep + os.environ.get("PYTHONPATH", "")})
-        wait("assistant")
-    else:
-        print("Assistant already running; its existing mailbox mode is unchanged.", flush=True)
+    ensure_assistant(
+        args.desktop, ready, start, wait,
+        [sys.executable, str(root / "run.py")] + (["--demo"] if args.demo else []),
+        {**os.environ, "LOCAL_AI_OFFLINE_GUARD": "1",
+         "PYTHONPATH": str(root / "local_guard") + os.pathsep + os.environ.get("PYTHONPATH", "")},
+    )
     if args.webui:
         if not ready("webui"):
             import runpy
@@ -84,3 +86,4 @@ finally:
         stop_tree(child)
     for log in logs:
         log.close()
+

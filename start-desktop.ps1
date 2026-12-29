@@ -55,7 +55,7 @@ try {
     }
     if (-not (Test-PrivateAIReady)) {
         # A minimized supervisor console lets the user stop its services with Ctrl+C.
-        $launchArguments = @('launch.py')
+        $launchArguments = @('launch.py', '--desktop')
         if ($withWebUI) { $launchArguments += '--webui' }
         $child = Start-Process -FilePath $python -ArgumentList $launchArguments `
             -WorkingDirectory $project -WindowStyle Minimized -PassThru
@@ -85,4 +85,5 @@ try {
     if ($ownsMutex -and $null -ne $mutex) { $mutex.ReleaseMutex() }
     if ($null -ne $mutex) { $mutex.Dispose() }
 }
+
 
