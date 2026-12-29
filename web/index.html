@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private AI</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body>
+<header><h1>Private AI</h1><p>Local assistant and action control</p></header>
+<main>
+<section id="login"><h2>Sign in locally</h2><form id="loginForm"><label>Admin token <input id="token" type="password" required autocomplete="off"></label><button>Sign in</button></form></section>
+<div id="workspace" hidden>
+<p id="mode"></p><p id="notice" role="status"></p>
+<section><h2>Chat</h2><div id="turns"></div><form id="chatForm"><label>Message <textarea id="message" rows="3" required placeholder="Search my emails for active subscriptions"></textarea></label><button id="send">Send</button></form><div id="chatActions"></div></section>
+<section><h2>Action queue</h2><p>Review exact arguments. Approval starts execution immediately.</p>
+<button id="selectAll">Select all pending shown</button><button id="approveBatch">Approve selected</button><button id="refresh">Refresh</button><div id="actions"></div></section>
+<section><h2>Local search index</h2><p>Optional. Building an index copies message text into the local database. Only messages whose bodies can be read under the bridge settings are included. Rebuild to include new mail.</p>
+<p id="indexStatus"></p><button id="buildIndex">Build or rebuild index</button><button id="clearIndex">Delete index</button></section>
+<section><h2>MCP administration</h2><form id="settingsForm"><div id="policies"></div>
+<label>Local Ollama model <input id="model" required></label>
+<label>Optional decision model precision <select id="precision"><option value="int8">INT8 dynamic</option><option value="fp32">FP32</option><option value="fp16">FP16</option></select></label>
+<label>History retention in days <input id="days" type="number" min="1" max="3650" required></label>
+<label>Local mbox files by Thunderbird folder ID (JSON object)
+<textarea id="mbox" rows="5" spellcheck="false">{}</textarea></label>
+<p>Optional. Map folder IDs to absolute paths of existing local mbox files. Only unique Message-ID matches are read.</p>
+<button>Save settings</button></form><button id="clearHistory">Delete chat and completed action history</button></section>
+</div></main></body></html>

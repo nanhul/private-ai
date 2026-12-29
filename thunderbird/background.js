@@ -1,0 +1,161 @@
+"use strict";
+const BASE = "http://127.0.0.1:8765";
+const refs = new Map(), byIdentity = new Map(), cursors = new Map();
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+  x => x.toString(16).padStart(2,"0")).join("");
+const instance=randomId();
+async function getBody(m) {
+  const account=m.folder?.accountId ? await browser.accounts.get(m.folder.accountId) : null;
+  const options=await browser.storage.local.get("allowRemoteBodies");
+  if(account?.type!=="none" && !options.allowRemoteBodies)
+    throw Error("Remote body access is disabled. See the bridge options in Thunderbird.");
+  return bodyText(await browser.messages.getFull(m.id));
+}
+function identity(m) {
+  return JSON.stringify([m.folder?.accountId, m.folder?.id, m.headerMessageId,
+    String(m.date), m.subject, m.author, m.id]);
+}
+function reference(m) {
+  const key=identity(m);
+  if(byIdentity.has(key)) return byIdentity.get(key);
+  const ref=randomId(); refs.set(ref,{id:m.id,key}); byIdentity.set(key,ref);
+  if(refs.size>50000) {
+    const oldest=refs.keys().next().value, old=refs.get(oldest);
+    refs.delete(oldest); byIdentity.delete(old.key);
+  }
+  return ref;
+}
+async function resolve(ref) {
+  const r=refs.get(ref);
+  if(!r) throw Error("Stale message reference. Search again.");
+  const m=await browser.messages.get(r.id);
+  if(identity(m)!==r.key) throw Error("Message changed or moved. Search again.");
+  return m;
+}
+function summary(m) {
+  return {reference:reference(m),folder_id:m.folder?.id||null,subject:m.subject||"",
+    author:m.author||"",date:m.date,tags:m.tags||[],junk:!!m.junk,
+    header_message_id:m.headerMessageId||null};
+}
+function bodyText(part) {
+  const plain=[], html=[];
+  function walk(p) {
+    if(!p || p.name || p.contentType==="message/rfc822")return;
+    if(p.contentType==="text/plain" && p.body) plain.push(p.body);
+    if(p.contentType==="text/html" && p.body) html.push(p.body);
+    for(const child of p.parts||[])walk(child);
+  }
+  walk(part);
+  if(plain.length)return plain.join("\n").slice(0,60000);
+  return html.join("\n").replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi," ")
+    .replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&")
+    .replace(/&lt;/gi,"<").replace(/&gt;/gi,">").slice(0,60000);
+}
+async function search(args) {
+  let state;
+  if(args.cursor) {
+    state=cursors.get(args.cursor); cursors.delete(args.cursor);
+    if(!state || state.query!==args.query || state.folder!==(args.folder_id||null))
+      throw Error("Search cursor expired or does not match");
+  } else {
+    const queryInfo=args.folder_id?{folderId:args.folder_id}:{};
+    const page=await browser.messages.query(queryInfo);
+    state={query:args.query,folder:args.folder_id||null,page,index:0,skipped:0};
+  }
+  const messages=[], q=(args.query||"").toLocaleLowerCase();
+  let scanned=0;
+  // Limit each request so the agent can continue a large search with a cursor.
+  while(state.page && messages.length<args.limit && scanned<20) {
+    if(state.index>=state.page.messages.length) {
+      state.page=state.page.id?await browser.messages.continueList(state.page.id):null;
+      state.index=0; continue;
+    }
+    const m=state.page.messages[state.index++]; scanned++;
+    // Exclude synthetic unified folders and external messages without a real folder.
+    if(!m.folder?.id)continue;
+    let text=(m.subject+" "+m.author).toLocaleLowerCase();
+    if(q && !text.includes(q)) {
+      try { text+=" "+(await getBody(m)).toLocaleLowerCase(); }
+      catch(e) { state.skipped++; continue; }
+    }
+    if(!q || text.includes(q))messages.push(summary(m));
+  }
+  if(state.page && state.index>=state.page.messages.length && !state.page.id)state.page=null;
+  let cursor=null;
+  if(state.page) {
+    cursor=randomId(); cursors.set(cursor,state);
+    if(cursors.size>100)cursors.delete(cursors.keys().next().value);
+  }
+  return {messages,cursor,scanned,unreadable_so_far:state.skipped};
+}
+async function perform(op,args) {
+  if(op==="list_folders") {
+    const accounts=await browser.accounts.list(true), out=[];
+    function walk(folder,account) {
+      if(!folder)return;
+      if(folder.id)out.push({id:folder.id,name:folder.name,path:folder.path,
+        account_id:account.id,account_name:account.name,type:folder.type||null});
+      for(const sub of folder.subFolders||[])walk(sub,account);
+    }
+    for(const account of accounts)walk(account.rootFolder,account);
+    return out;
+  }
+  if(op==="search_messages")return await search(args);
+  if(op==="scan_page") {
+    const page=await search({query:"",folder_id:null,limit:5,cursor:args.cursor});
+    const messages=[]; let skipped=0;
+    for(const item of page.messages) {
+      try {
+        const m=await resolve(item.reference);
+        messages.push({...item,body:await getBody(m)});
+      } catch(e) { messages.push({...item,body_unavailable:true}); skipped++; }
+    }
+    return {...page,messages,unreadable_so_far:skipped};
+  }
+  if(op==="list_tags")return await browser.messages.tags.list();
+  if(op==="create_tag") {
+    const name=args.name.trim();
+    const tags=await browser.messages.tags.list();
+    if(tags.some(t=>t.tag.toLocaleLowerCase()===name.toLocaleLowerCase()))
+      throw Error("A tag with this name already exists");
+    const key=await browser.messages.tags.create("private-ai-"+randomId(),name,args.color.toUpperCase());
+    return {key,name,color:args.color};
+  }
+  if(op==="read_message") {
+    const m=await resolve(args.reference);
+    try {return {...summary(m),body:await getBody(m)};}
+    catch(e) {return {...summary(m),body_unavailable:true};}
+  }
+  if(op==="change_tags") {
+    const m=await resolve(args.reference), tags=await browser.messages.tags.list();
+    const valid=new Set(tags.map(t=>t.key));
+    if([...args.add,...args.remove].some(t=>!valid.has(t)))throw Error("Unknown tag key");
+    const current=await browser.messages.get(m.id);
+    if(identity(current)!==refs.get(args.reference).key)throw Error("Message changed");
+    const next=new Set(current.tags||[]);
+    for(const t of args.add)next.add(t);
+    for(const t of args.remove)next.delete(t);
+    await browser.messages.update(m.id,{tags:[...next]});
+    const updated=await browser.messages.get(m.id);
+    return {reference:args.reference,tags:updated.tags||[]};
+  }
+  throw Error("Unsupported operation");
+}
+async function poll() {
+  try {
+    const {bridgeToken}=await browser.storage.local.get("bridgeToken");
+    if(!bridgeToken)return;
+    const headers={"Authorization":"Bearer "+bridgeToken,"Content-Type":"application/json"};
+    const response=await fetch(BASE+"/bridge/poll",{method:"POST",headers,body:JSON.stringify({instance})});
+    if(!response.ok)return;
+    const {request}=await response.json();
+    if(!request)return;
+    let reply={id:request.id};
+    try {reply.result=await perform(request.operation,request.args);}
+    catch(e){reply.error=String(e).slice(0,500);}
+    await fetch(BASE+"/bridge/reply",{method:"POST",headers,body:JSON.stringify(reply)});
+  } catch(e) {
+    // A disconnected server or failed reply must never cause a write to be replayed.
+  } finally {setTimeout(poll,1000);}
+}
+poll();
