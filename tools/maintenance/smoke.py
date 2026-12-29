@@ -6,17 +6,17 @@ import time
 import uuid
 from pathlib import Path
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[2]
 os.environ["LOCAL_AI_DATA"] = str(root / "data" / ("smoke-" + uuid.uuid4().hex))
 os.environ["LOCAL_AI_DEMO"] = "1"
-import core
+from private_ai import core
 import httpx
-from process_util import stop_tree
+from private_ai.process_util import stop_tree
 
 core.init()
 admin = core.secret("admin")
 log = (core.DATA / "server.log").open("w", encoding="utf-8")
-proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:app",
+proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "private_ai.server:app",
                          "--host", "127.0.0.1", "--port", "8766", "--no-access-log"],
                         cwd=root, stdout=log, stderr=log)
 try:

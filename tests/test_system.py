@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 import pytest
-import core
-import server
+from private_ai import core
+from private_ai import server
 
 
 @pytest.fixture(scope="module")

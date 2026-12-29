@@ -2,7 +2,7 @@
 import json
 
 import httpx
-import core
+from private_ai import core
 
 
 def main():

@@ -1,4 +1,4 @@
-import core
+from private_ai import core
 
 
 def test_recent_turns_are_bounded_and_chronological(tmp_path, monkeypatch):

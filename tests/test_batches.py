@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import core
+from private_ai import core
 
 
 def test_batch_validation_and_pending_versions():

@@ -12,8 +12,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import httpx
-import core
-import local_store
+from private_ai import core
+from private_ai import local_store
 
 
 def profiles():

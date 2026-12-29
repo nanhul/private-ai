@@ -2,7 +2,7 @@ import unittest
 import urllib.error
 from unittest.mock import MagicMock, patch
 
-import service_probe
+from private_ai import service_probe
 
 
 class ProbeTests(unittest.TestCase):

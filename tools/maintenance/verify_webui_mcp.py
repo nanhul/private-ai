@@ -1,6 +1,6 @@
 import asyncio
 import os
-import core
+from private_ai import core
 core.init()
 os.environ["WEBUI_SECRET_KEY"] = core.secret("webui")
 os.environ["OFFLINE_MODE"] = "true"

@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[2]
 flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
@@ -54,7 +54,7 @@ if not all(any(r.endswith(":0") and l.rsplit(":", 1)[-1] == port for l, r, s, _ 
     raise SystemExit("Start the deployment with --webui first")
 tracked = service_tree(initial)
 samples, external = 0, set()
-proc = subprocess.Popen([sys.executable, str(root / "benchmark.py"), "qwen3.5:9b-q4_K_M",
+proc = subprocess.Popen([sys.executable, "-m", "tools.evaluation.benchmark", "qwen3.5:9b-q4_K_M",
                          "--quick", "--output", str(root / "data" / "network-benchmark.json")],
                         cwd=root, stdout=subprocess.DEVNULL, creationflags=flags)
 try:

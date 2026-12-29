@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
 
-from desktop_guard import ensure_assistant
+from private_ai.desktop_guard import ensure_assistant
 
 
 class DesktopStartupTests(unittest.TestCase):

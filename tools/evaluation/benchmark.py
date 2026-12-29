@@ -5,12 +5,12 @@ import time
 from pathlib import Path
 
 import httpx
-from memory_sample import MemorySample
+from tools.evaluation.memory_sample import MemorySample
 
 p = argparse.ArgumentParser()
 p.add_argument("models", nargs="+")
 p.add_argument("--url", default="http://127.0.0.1:11435")
-p.add_argument("--output", default=str(Path(__file__).parent / "data" / "benchmark.json"))
+p.add_argument("--output", default=str(Path(__file__).resolve().parents[2] / "data" / "benchmark.json"))
 p.add_argument("--timeout", type=float, default=360)
 p.add_argument("--quick", action="store_true", help="Run one case from each task family")
 args = p.parse_args()

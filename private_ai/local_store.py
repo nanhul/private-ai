@@ -6,7 +6,7 @@ from email import policy
 from email.parser import BytesHeaderParser, BytesParser
 from pathlib import Path
 
-import core
+from private_ai import core
 
 cache = {}
 MAX_MESSAGE = 16 * 1024 * 1024

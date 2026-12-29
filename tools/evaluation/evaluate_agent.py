@@ -8,9 +8,9 @@ import time
 from pathlib import Path
 
 import httpx
-from process_util import stop_tree
+from private_ai.process_util import stop_tree
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[2]
 tasks = [
     ("subscriptions", "Finde Hinweise auf aktive Abonnements in meinen E-Mails. "
      "Lies relevante Nachrichten, nenne Referenzen und unterscheide Kündigungen und alte Rechnungen.",
@@ -24,14 +24,14 @@ tasks = [
 ]
 with tempfile.TemporaryDirectory(prefix="private-ai-evaluation-") as temp:
     os.environ["LOCAL_AI_DATA"] = temp
-    import core
+    from private_ai import core
     core.init()
     token = core.secret("admin")
     env = {**os.environ, "LOCAL_AI_DEMO": "1", "LOCAL_AI_EVAL_FIXTURE": "1",
            "LOCAL_AI_OFFLINE_GUARD": "1",
            "PYTHONPATH": str(root / "local_guard") + os.pathsep + str(root)}
     with open(Path(temp) / "server.log", "w", encoding="utf-8") as log:
-        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:app",
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "private_ai.server:app",
             "--host", "127.0.0.1", "--port", "8766", "--no-access-log"],
             cwd=root, env=env, stdout=log, stderr=log)
         try:

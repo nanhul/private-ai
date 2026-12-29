@@ -2,8 +2,8 @@
 import asyncio
 import json
 import time
-import core
-import local_store
+from private_ai import core
+from private_ai import local_store
 
 task = None
 instance = None
