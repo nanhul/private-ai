@@ -44,7 +44,33 @@ try {
     }
     if (-not $ownsMutex) { return }
 
+    & $python (Join-Path $project 'private_ai\data_lock.py') check
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Private AI verwendet dieses Datenverzeichnis bereits oder die Sperre konnte nicht geprüft werden.'
+    }
     . (Join-Path $project 'desktop-ownership.ps1')
+    $port = 8765
+    $env:LOCAL_AI_ASSISTANT_PORT = [string]$port
+    # A healthy existing instance is never opened automatically.
+    & $python (Join-Path $project 'private_ai\service_probe.py') assistant
+    if ($LASTEXITCODE -eq 0) {
+        throw 'Private AI läuft bereits. Öffne die Oberfläche bei Bedarf manuell.'
+    }
+    $portHelper = Join-Path $project 'private_ai\ports.py'
+    & $python $portHelper available $port
+    if ($LASTEXITCODE -ne 0) {
+        $alternate = & $python $portHelper suggest
+        if ($LASTEXITCODE -ne 0 -or -not $alternate) {
+            throw 'Der Standardport ist belegt und kein alternativer Port ist verfügbar.'
+        }
+        Add-Type -AssemblyName System.Windows.Forms
+        $answer = [System.Windows.Forms.MessageBox]::Show(
+            "Port 8765 ist belegt. Möchtest du Port $alternate verwenden? Stelle anschließend in den Thunderbird-Bridge-Einstellungen denselben Port ein, damit die Verbindung funktioniert.",
+            'Private AI', 'YesNo', 'Question')
+        if ($answer -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+        $port = [int]$alternate
+    }
+    $env:LOCAL_AI_ASSISTANT_PORT = [string]$port
     # An existing listener cannot be tied to a process started by this click.
     & $python (Join-Path $project 'private_ai\service_probe.py') assistant
     if ($LASTEXITCODE -eq 0) {
@@ -55,7 +81,7 @@ try {
     }
     if (-not (Test-PrivateAIReady)) {
         # A minimized supervisor console lets the user stop its services with Ctrl+C.
-        $launchArguments = @('launch.py', '--desktop')
+        $launchArguments = @('launch.py', '--desktop', '--assistant-port', [string]$port)
         if ($withWebUI) { $launchArguments += '--webui' }
         $child = Start-Process -FilePath $python -ArgumentList $launchArguments `
             -WorkingDirectory $project -WindowStyle Minimized -PassThru
@@ -71,10 +97,10 @@ try {
             Start-Sleep -Seconds 2
         }
     }
-    if ($null -eq $child -or -not (Test-PrivateAIListenerOwnership -Supervisor $child)) {
+    if ($null -eq $child -or -not (Test-PrivateAIListenerOwnership -Supervisor $child -Port $port)) {
         throw 'Die Herkunft des lokalen Assistenten konnte nicht geprüft werden. Der Browser wird nicht geöffnet.'
     }
-    Start-Process 'http://127.0.0.1:8765/'
+    Start-Process "http://127.0.0.1:$port/"
 } catch {
     # A shortcut has no visible console. Show a local error dialog instead.
     Add-Type -AssemblyName System.Windows.Forms

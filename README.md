@@ -19,19 +19,28 @@ From this directory, run:
 
 For a one-click Windows launch, create the desktop shortcut with
 `.\install-desktop-shortcut.ps1`. Double-click **Private AI** on your desktop
-to start the services and open the companion. The launcher reuses healthy
-services. The browser opens only after the listener is linked to the newly started supervisor. If the assistant is already running, the launcher asks you to open it manually. Open WebUI is also started when its `.webui-venv` installation is present.
+to start the services and open the companion. The browser opens only after the
+listener is linked to the newly started supervisor. If port 8765 is occupied,
+the launcher offers an alternate loopback port. Choose it only if you intend
+to start another instance. Open WebUI is also started when its `.webui-venv`
+installation is present.
 Restore the minimized supervisor console and press Ctrl+C to stop
 the services it started. Use `-WhatIf` on the installer to preview its destination.
 
 Omit `--webui` for the companion interface alone. Open [the companion](http://127.0.0.1:8765) or [Open WebUI](http://127.0.0.1:8088). Use the admin token to unlock the companion. Credentials are protected with Windows DPAPI for the current Windows user. If needed, `python -m tools.maintenance.credentials --show` displays the three setup tokens in your local terminal without creating a plaintext file. Create the first local Open WebUI administrator account if using WebUI. Select the local model and Private AI tool server in WebUI. Review staged actions in the companion.
 
-Press Ctrl+C in the launcher to stop the services it started. Existing services on the configured ports are reused. The dedicated Ollama instance uses port 11435 and leaves the usual port 11434 alone.
+Press Ctrl+C in the launcher to stop the services it started. Existing healthy
+Ollama services are reused. The dedicated Ollama instance uses port 11435 and
+leaves the usual port 11434 alone. For a terminal launch, use
+`.\start-all.ps1 --assistant-port 8767` to select an assistant port explicitly.
+When using an alternate port, set the same port in Thunderbird's bridge options
+and in any external MCP client configuration. Restore 8765 there when returning
+to the default.
 
 ## Connect Thunderbird
 
-1. In Thunderbird open Add-ons and Themes, then the gear menu and Install Add-on From File. Select `private-ai-bridge.xpi` from this directory. Review the requested permissions before accepting.
-2. Open the extension options and enter the bridge token from your password manager or the explicit local `python -m tools.maintenance.credentials --show` command.
+1. Generate `private-ai-bridge.xpi` with `python -m tools.maintenance.package_extension`. In Thunderbird open Add-ons and Themes, then the gear menu and Install Add-on From File. Select the generated XPI and review the requested permissions before accepting. Regenerate and reinstall it after updating the extension source.
+2. Open the extension options and enter the bridge token from your password manager or the explicit local `python -m tools.maintenance.credentials --show` command. Set the assistant port to match the launcher.
 3. Keep the optional provider retrieval setting off to prevent the bridge from requesting message bodies from the provider. Thunderbird cannot reliably establish whether a body is cached. Enabling this setting permits Thunderbird to contact the provider and is unsuitable for strictly local operation.
 4. Ask the companion to list folders or search messages. Tag changes are staged for review. Approval locks the action and immediately attempts execution. Failed actions remain visible in the queue. If a category tag is missing, the agent can stage creation of the Thunderbird tag definition for approval. Create definitions before assigning their returned keys to messages.
 

@@ -4,6 +4,7 @@ import os
 import subprocess
 from pathlib import Path
 from private_ai import core
+from private_ai.ports import assistant_port
 
 def configuration():
     core.init()
@@ -11,7 +12,7 @@ def configuration():
     if not exe.exists():
         raise SystemExit("Install Open WebUI in .webui-venv first. See README.md.")
     connections = [{
-    "type": "mcp", "url": "http://127.0.0.1:8765/mcp",
+    "type": "mcp", "url": f"http://127.0.0.1:{assistant_port()}/mcp",
     "auth_type": "bearer", "key": core.secret("mcp"),
     "info": {"id": "private-ai", "name": "Private AI", "description": "Local Thunderbird tools"},
     "config": {"enable": True},
@@ -50,5 +51,5 @@ def configuration():
 if __name__ == "__main__":
     command, env = configuration()
     print("Open WebUI: http://127.0.0.1:8088", flush=True)
-    print("Use the companion panel at http://127.0.0.1:8765 for action approvals.", flush=True)
+    print(f"Use the companion panel at http://127.0.0.1:{assistant_port()} for action approvals.", flush=True)
     raise SystemExit(subprocess.call(command, env=env))

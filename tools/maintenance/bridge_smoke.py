@@ -1,5 +1,6 @@
 """Exercise the HTTP bridge, local mbox, index and approval using synthetic mail."""
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from private_ai.process_util import stop_tree
 root = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory(prefix="private-ai-bridge-") as temp:
     os.environ["LOCAL_AI_DATA"] = temp
-    from private_ai import core
+    from private_ai import core, bridge_client
     core.init()
     token = core.secret("bridge")
     admin = core.secret("admin")
@@ -22,11 +23,14 @@ with tempfile.TemporaryDirectory(prefix="private-ai-bridge-") as temp:
                      b"Message-ID: <test@example.invalid>\nSubject: Rechnung\n\n"
                      b"Ihr Abonnement verlaengert sich monatlich.\n")
     core.set_setting("local_mbox", {"folder": str(mbox)})
-    env = {**os.environ, "LOCAL_AI_OFFLINE_GUARD": "1",
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    env = {**os.environ, "LOCAL_AI_OFFLINE_GUARD": "1", "LOCAL_AI_ASSISTANT_PORT": str(port),
            "PYTHONPATH": str(root / "local_guard") + os.pathsep + str(root)}
     with open(Path(temp) / "server.log", "w", encoding="utf-8") as log:
         proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "private_ai.server:app",
-            "--host", "127.0.0.1", "--port", "8766", "--no-access-log"],
+            "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
             cwd=root, env=env, stdout=log, stderr=log)
         stop = threading.Event()
         message = {"reference": "synthetic:1", "folder_id": "folder",
@@ -34,13 +38,14 @@ with tempfile.TemporaryDirectory(prefix="private-ai-bridge-") as temp:
                    "body_unavailable": True, "tags": []}
 
         def bridge():
-            with httpx.Client(base_url="http://127.0.0.1:8766", timeout=10, trust_env=False,
-                              headers={"Authorization": "Bearer " + token}) as client:
+            with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10, trust_env=False) as client:
+                epoch = None
                 while not stop.is_set():
                     try:
-                        res = client.post("/bridge/poll", json={"instance": "synthetic"})
-                        res.raise_for_status()
-                        req = res.json().get("request")
+                        if epoch is None:
+                            epoch = bridge_client.challenge(client, token, port)
+                        req = bridge_client.request(client, token, port, "/bridge/poll", epoch,
+                                                    {"instance": "synthetic"}).get("request")
                         if req:
                             op = req["operation"]
                             if op == "read_message":
@@ -52,19 +57,24 @@ with tempfile.TemporaryDirectory(prefix="private-ai-bridge-") as temp:
                                 result = {"reference": message["reference"], "tags": message["tags"]}
                             else:
                                 result = []
-                            client.post("/bridge/reply", json={"id": req["id"], "result": result}).raise_for_status()
-                    except httpx.HTTPError:
-                        pass
+                            bridge_client.request(client, token, port, "/bridge/reply", epoch,
+                                                  {"id": req["id"], "result": result})
+                    except (httpx.HTTPError, ValueError):
+                        epoch = None
                     stop.wait(.05)
 
         thread = threading.Thread(target=bridge, daemon=True)
         try:
-            with httpx.Client(base_url="http://127.0.0.1:8766", timeout=20, trust_env=False) as client:
+            with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=20, trust_env=False) as client:
                 for _ in range(120):
+                    if proc.poll() is not None:
+                        raise RuntimeError("Test server exited")
                     try:
                         if client.get("/").status_code == 200:
+                            # Authenticate the temporary server before sending any credentials.
+                            bridge_client.challenge(client, token, port)
                             break
-                    except httpx.TransportError:
+                    except (httpx.TransportError, httpx.HTTPStatusError):
                         pass
                     if proc.poll() is not None:
                         raise RuntimeError("Test server exited")
