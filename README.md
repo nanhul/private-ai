@@ -13,7 +13,8 @@ From this directory, run:
 For a one-click Windows launch, create the desktop shortcut with
 `.\install-desktop-shortcut.ps1`. Double-click **Private AI** on your desktop
 to start the services and open the companion. The launcher reuses healthy
-services. Restore the minimized supervisor console and press Ctrl+C to stop
+services. Open WebUI is also started when its `.webui-venv` installation is present.
+Restore the minimized supervisor console and press Ctrl+C to stop
 the services it started. Use `-WhatIf` on the installer to preview its destination.
 
 Omit `--webui` for the companion interface alone. Open [the companion](http://127.0.0.1:8765) or [Open WebUI](http://127.0.0.1:8088). Use the admin token to unlock the companion. Credentials are protected with Windows DPAPI for the current Windows user. If needed, `credentials.py --show` displays the three setup tokens in your local terminal without creating a plaintext file. Create the first local Open WebUI administrator account if using WebUI. Select the local model and Private AI tool server in WebUI. Review staged actions in the companion.

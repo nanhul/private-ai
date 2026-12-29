@@ -15,6 +15,7 @@ $supervisor = Join-Path $project 'launch.py'
 $mutex = $null
 $ownsMutex = $false
 $child = $null
+$withWebUI = Test-Path -LiteralPath (Join-Path $project '.webui-venv\Scripts\open-webui.exe') -PathType Leaf
 
 function Test-LocalEndpoint {
     param([Parameter(Mandatory)][string]$Url)
@@ -36,7 +37,7 @@ function Test-LocalEndpoint {
 function Test-PrivateAIReady {
     return ((Test-LocalEndpoint 'http://127.0.0.1:11435/api/version') -and
             (Test-LocalEndpoint 'http://127.0.0.1:8765/') -and
-            (Test-LocalEndpoint 'http://127.0.0.1:8088/health'))
+            ((-not $withWebUI) -or (Test-LocalEndpoint 'http://127.0.0.1:8088/health')))
 }
 
 try {
@@ -56,7 +57,9 @@ try {
 
     if (-not (Test-PrivateAIReady)) {
         # A minimized supervisor console lets the user stop its services with Ctrl+C.
-        $child = Start-Process -FilePath $python -ArgumentList @('launch.py', '--webui') `
+        $launchArguments = @('launch.py')
+        if ($withWebUI) { $launchArguments += '--webui' }
+        $child = Start-Process -FilePath $python -ArgumentList $launchArguments `
             -WorkingDirectory $project -WindowStyle Minimized -PassThru
         $deadline = (Get-Date).AddSeconds(420)
         while (-not (Test-PrivateAIReady)) {
