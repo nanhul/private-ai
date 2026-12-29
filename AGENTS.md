@@ -80,7 +80,7 @@ Until there is an answer, continue only with what does not depend on it.
 
 - One task, one branch, one pull request, squashed on merge. Never push to the main branch. Only exception: the maintainer may edit the text in `guide/` directly on GitHub.
 - The title is a Conventional Commit with a matching [gitmoji](https://gitmoji.dev) after the colon: `fix(monitor): 🐛 no alert after an automatic stop`
-- The builder never merges. A fresh agent that has not seen the builder's conversation reviews the change. It merges once all checks pass and every finding is fixed or withdrawn by the reviewer. The reviewer may fix small errors directly, see `docs/review.md`.
+- The builder never merges. A fresh agent that has not seen the builder's conversation reviews the change. It merges once all checks pass and every finding is fixed or withdrawn by the reviewer. The reviewer may fix small errors directly.
 - Every pull request requires an independent review.
 - A second, security-only review is required when changes affect
   authentication, credentials, network exposure, authorization,
