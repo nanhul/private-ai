@@ -17,27 +17,16 @@ $ownsMutex = $false
 $child = $null
 $withWebUI = Test-Path -LiteralPath (Join-Path $project '.webui-venv\Scripts\open-webui.exe') -PathType Leaf
 
-function Test-LocalEndpoint {
-    param([Parameter(Mandatory)][string]$Url)
-    $response = $null
-    try {
-        $request = [System.Net.HttpWebRequest]::Create($Url)
-        $request.Proxy = $null
-        $request.Timeout = 1800
-        $request.ReadWriteTimeout = 1800
-        $response = $request.GetResponse()
-        return ([int]$response.StatusCode -eq 200)
-    } catch {
-        return $false
-    } finally {
-        if ($null -ne $response) { $response.Dispose() }
-    }
-}
-
 function Test-PrivateAIReady {
-    return ((Test-LocalEndpoint 'http://127.0.0.1:11435/api/version') -and
-            (Test-LocalEndpoint 'http://127.0.0.1:8765/') -and
-            ((-not $withWebUI) -or (Test-LocalEndpoint 'http://127.0.0.1:8088/health')))
+    $probe = Join-Path $project 'service_probe.py'
+    $services = @('ollama', 'assistant')
+    if ($withWebUI) { $services += 'webui' }
+    & $python $probe @services
+    if ($LASTEXITCODE -eq 2) {
+        throw 'Ein lokaler Port wird von einem unerwarteten Dienst verwendet.'
+    }
+    if ($LASTEXITCODE -gt 2) { throw 'Die Dienstprüfung ist fehlgeschlagen.' }
+    return ($LASTEXITCODE -eq 0)
 }
 
 try {
