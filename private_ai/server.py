@@ -18,8 +18,12 @@ from private_ai import core
 from private_ai import indexer
 from private_ai import decision
 from private_ai import local_store
+from private_ai import bridge_security
+from private_ai.data_lock import acquire_server_lock
+from private_ai.ports import assistant_port
 from private_ai.bridge import Broker, Demo
 
+acquire_server_lock(core.DATA)
 core.init()
 core.recover()
 core.cleanup()
@@ -196,18 +200,35 @@ async def boundary(request: Request, call_next):
     if host not in ("127.0.0.1", "localhost"):
         return JSONResponse({"error": "Invalid host"}, status_code=403)
     path = request.url.path
+    origins = {f"http://127.0.0.1:{assistant_port()}", f"http://localhost:{assistant_port()}"}
     if path.startswith("/mcp"):
         if not bearer(request, MCP):
             return JSONResponse({"error": "Unauthorized"}, status_code=401)
         origin = request.headers.get("origin")
-        if origin and origin not in ("http://127.0.0.1:8765", "http://localhost:8765"):
+        if origin and origin not in origins:
             return JSONResponse({"error": "Invalid origin"}, status_code=403)
     elif path.startswith("/bridge/"):
-        if not bearer(request, BRIDGE) or os.environ.get("LOCAL_AI_DEMO") == "1":
+        if (os.environ.get("LOCAL_AI_DEMO") == "1" or request.method != "POST"
+                or path not in ("/bridge/challenge", "/bridge/poll", "/bridge/reply")
+                or request.url.query):
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+        try:
+            raw = bytearray()
+            async for chunk in request.stream():
+                raw.extend(chunk)
+                if len(raw) > bridge_security.MAX_ENVELOPE:
+                    raise ValueError("Bridge request too large")
+            payload, context = bridge_security.accept(
+                BRIDGE, assistant_port(), request.method, path, request.headers, bytes(raw))
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid bridge payload")
+            request.state.bridge_payload = payload
+            request.state.bridge_context = context
+        except (ValueError, TypeError):
             return JSONResponse({"error": "Unauthorized"}, status_code=401)
     elif path.startswith("/api/") and request.method != "GET":
         origin = request.headers.get("origin")
-        if origin and origin not in ("http://127.0.0.1:8765", "http://localhost:8765"):
+        if origin and origin not in origins:
             return JSONResponse({"error": "Invalid origin"}, status_code=403)
         if path != "/api/login":
             session = sessions.get(request.cookies.get("local_ai_session", ""))
@@ -417,12 +438,21 @@ async def webui_retention(*args):
         return False
 
 
+def bridge_response(request, payload):
+    return JSONResponse(bridge_security.response_envelope(BRIDGE, request.state.bridge_context, payload))
+
+
+@app.post("/bridge/challenge")
+async def bridge_challenge(request: Request):
+    return bridge_response(request, {"epoch": bridge_security.EPOCH})
+
+
 @app.post("/bridge/poll")
 async def poll(request: Request):
-    body = await request.json()
+    body = request.state.bridge_payload
     broker.heartbeat()
     indexer.heartbeat(body.get("instance"))
-    return {"request": broker.poll()}
+    return bridge_response(request, {"request": broker.poll()})
 
 
 @app.post("/api/index")
@@ -443,9 +473,9 @@ async def index_control(request: Request):
 
 @app.post("/bridge/reply")
 async def reply(request: Request):
-    b = await request.json()
+    b = request.state.bridge_payload
     broker.reply(b["id"], b.get("result"), b.get("error"))
-    return {"ok": True}
+    return bridge_response(request, {"ok": True})
 
 
 @app.post("/api/chat")

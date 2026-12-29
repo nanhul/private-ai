@@ -33,12 +33,12 @@ function Test-PrivateAIProcessAncestry {
 }
 
 function Test-PrivateAIListenerOwnership {
-    param([System.Diagnostics.Process]$Supervisor)
+    param([System.Diagnostics.Process]$Supervisor, [int]$Port = 8765)
     try {
         $Supervisor.Refresh()
         if ($Supervisor.HasExited) { return $false }
         $started = $Supervisor.StartTime
-        $listeners = @(Get-NetTCPConnection -State Listen -LocalPort 8765 -ErrorAction Stop)
+        $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction Stop)
         if ($listeners.Count -ne 1 -or $listeners[0].LocalAddress -ne '127.0.0.1') {
             return $false
         }

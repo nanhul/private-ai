@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+from private_ai.ports import assistant_port
 
 
 def listener_owned(child):
@@ -13,7 +14,7 @@ def listener_owned(child):
         script = Path(__file__).resolve().parents[1] / "verify-desktop-listener.ps1"
         result = subprocess.run(
             [str(powershell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
-             "-RootProcessId", str(child.pid)],
+             "-RootProcessId", str(child.pid), "-Port", str(assistant_port())],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             timeout=20, check=False, creationflags=subprocess.CREATE_NO_WINDOW,
         )

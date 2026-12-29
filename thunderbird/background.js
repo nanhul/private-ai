@@ -1,5 +1,10 @@
 "use strict";
-const BASE = "http://127.0.0.1:8765";
+function bridgeBase(port) {
+  if(port === undefined) port=8765;
+  if(!Number.isInteger(port) || port<1024 || port>65535 || [8766,8088,11435].includes(port))
+    throw Error("Invalid assistant port");
+  return "http://127.0.0.1:"+port;
+}
 const refs = new Map(), byIdentity = new Map(), cursors = new Map();
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
   x => x.toString(16).padStart(2,"0")).join("");
@@ -143,17 +148,18 @@ async function perform(op,args) {
 }
 async function poll() {
   try {
-    const {bridgeToken}=await browser.storage.local.get("bridgeToken");
+    const {bridgeToken,assistantPort}=await browser.storage.local.get(["bridgeToken","assistantPort"]);
     if(!bridgeToken)return;
-    const headers={"Authorization":"Bearer "+bridgeToken,"Content-Type":"application/json"};
-    const response=await fetch(BASE+"/bridge/poll",{method:"POST",headers,body:JSON.stringify({instance})});
-    if(!response.ok)return;
-    const {request}=await response.json();
+    const base=bridgeBase(assistantPort);
+    const keys=await bridgeKeys(bridgeToken);
+    const {epoch}=await bridgeRequest(base,keys,"/bridge/challenge","-",{});
+    if(typeof epoch!=="string" || !/^[0-9a-f]{32}$/.test(epoch))return;
+    const {request}=await bridgeRequest(base,keys,"/bridge/poll",epoch,{instance});
     if(!request)return;
     let reply={id:request.id};
     try {reply.result=await perform(request.operation,request.args);}
     catch(e){reply.error=String(e).slice(0,500);}
-    await fetch(BASE+"/bridge/reply",{method:"POST",headers,body:JSON.stringify(reply)});
+    await bridgeRequest(base,keys,"/bridge/reply",epoch,reply);
   } catch(e) {
     // A disconnected server or failed reply must never cause a write to be replayed.
   } finally {setTimeout(poll,1000);}

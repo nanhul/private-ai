@@ -1,9 +1,12 @@
 """Loopback service readiness checks for the desktop launcher."""
 import json
-import socket
 import sys
 import urllib.error
 import urllib.request
+if __package__:
+    from .ports import assistant_port, loopback_available
+else:
+    from ports import assistant_port, loopback_available
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -21,6 +24,8 @@ SERVICES = {
 def status(name):
     """Return ready, absent or conflict. Never follow redirects or use proxies."""
     port, path, expected = SERVICES[name]
+    if name == "assistant":
+        port = assistant_port()
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
         with opener.open(f"http://127.0.0.1:{port}{path}", timeout=2) as response:
@@ -38,14 +43,10 @@ def status(name):
     except (urllib.error.HTTPError, ValueError):
         return "conflict"
     except (OSError, urllib.error.URLError):
-        # A failed HTTP request can also mean an occupied, non-HTTP port.
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=1):
-                return "conflict"
-        except ConnectionRefusedError:
-            return "absent"
-        except OSError:
-            return "conflict"
+        # A network timeout can occur even with no listener on Windows.
+        # An exclusive bind also detects non-HTTP listeners without relying
+        # on a timed connect. Never treat a failed HTTP request as ready.
+        return "absent" if loopback_available(port) else "conflict"
 
 
 if __name__ == "__main__":
