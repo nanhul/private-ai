@@ -46,5 +46,5 @@ jobs:
         shell: pwsh
         run: ./tests/desktop-ownership.test.ps1
       - name: Synthetic HTTP bridge smoke test
-        run: python bridge_smoke.py
+        run: python -m tools.maintenance.bridge_smoke
 

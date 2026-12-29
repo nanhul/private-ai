@@ -18,7 +18,7 @@ $child = $null
 $withWebUI = Test-Path -LiteralPath (Join-Path $project '.webui-venv\Scripts\open-webui.exe') -PathType Leaf
 
 function Test-PrivateAIReady {
-    $probe = Join-Path $project 'service_probe.py'
+    $probe = Join-Path $project 'private_ai\service_probe.py'
     $services = @('ollama', 'assistant')
     if ($withWebUI) { $services += 'webui' }
     & $python $probe @services
@@ -46,7 +46,7 @@ try {
 
     . (Join-Path $project 'desktop-ownership.ps1')
     # An existing listener cannot be tied to a process started by this click.
-    & $python (Join-Path $project 'service_probe.py') assistant
+    & $python (Join-Path $project 'private_ai\service_probe.py') assistant
     if ($LASTEXITCODE -eq 0) {
         throw 'Private AI läuft bereits. Öffne die Oberfläche bei Bedarf manuell.'
     }

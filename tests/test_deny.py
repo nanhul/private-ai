@@ -3,8 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi.testclient import TestClient
 import pytest
 
-import core
-import server
+from private_ai import core
+from private_ai import server
 
 
 def test_deny_requires_human_session_and_keeps_action_immutable():

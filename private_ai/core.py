@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("LOCAL_AI_DATA", ROOT / "data")).resolve()
 DATA.mkdir(parents=True, exist_ok=True)
 
@@ -101,7 +101,7 @@ def set_setting(key, value):
 
 
 def secret(name):
-    from windows_secrets import PREFIX, protect, unprotect
+    from private_ai.windows_secrets import PREFIX, protect, unprotect
     key_name = "secret:" + name
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")

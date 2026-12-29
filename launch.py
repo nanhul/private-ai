@@ -6,10 +6,10 @@ import sys
 import time
 from pathlib import Path
 
-import core
-from desktop_guard import ensure_assistant
-from process_util import stop_tree
-from service_probe import status
+from private_ai import core
+from private_ai.desktop_guard import ensure_assistant
+from private_ai.process_util import stop_tree
+from private_ai.service_probe import status
 
 p = argparse.ArgumentParser()
 p.add_argument("--webui", action="store_true", help="Also start Open WebUI")

@@ -26,8 +26,8 @@ Run these commands from the project directory in PowerShell.
 | Run Thunderbird bridge tests | `node --test tests/bridge.test.cjs` |
 | Start the local assistant and Ollama | `.\start-all.ps1` |
 | Start with Open WebUI | `.\start-all.ps1 --webui` |
-| Test the synthetic HTTP bridge | `.\.venv\Scripts\python.exe bridge_smoke.py` |
-| Test local inference with synthetic mail | `.\.venv\Scripts\python.exe smoke.py` |
+| Test the synthetic HTTP bridge | `.\.venv\Scripts\python.exe -m tools.maintenance.bridge_smoke` |
+| Test local inference with synthetic mail | `.\.venv\Scripts\python.exe -m tools.maintenance.smoke` |
 
 The smoke tests require port 8766 to be free. The inference smoke test requires the local Ollama service and model. Stop services started by the launcher with Ctrl+C.
 
@@ -36,13 +36,15 @@ The smoke tests require port 8766 to be free. The inference smoke test requires 
 | What | Where |
 |---|---|
 | Setup, operation and privacy limitations | `README.md` |
-| MCP tools and authenticated endpoints | `server.py` |
-| Action queue and permissions | `core.py` |
-| Windows credential protection | `windows_secrets.py` |
-| Thunderbird bridge | `thunderbird/` and `bridge.py` |
-| Local mail access and search index | `local_store.py` and `indexer.py` |
+| MCP tools and authenticated endpoints | `private_ai/server.py` |
+| Action queue and permissions | `private_ai/core.py` |
+| Windows credential protection | `private_ai/windows_secrets.py` |
+| Thunderbird bridge | `thunderbird/` and `private_ai/bridge.py` |
+| Local mail access and search index | `private_ai/local_store.py` and `private_ai/indexer.py` |
+| Runtime package | `private_ai/` |
+| Evaluation and maintenance commands | `tools/evaluation/` and `tools/maintenance/` |
 | Companion interface | `web/` |
-| Model evaluation | `benchmark.py`, `evaluate_agent.py` and `compare_categories.py` |
+| Model evaluation | `tools/evaluation/benchmark.py`, `tools/evaluation/evaluate_agent.py` and `tools/evaluation/compare_categories.py` |
 | Automated tests | `tests/` |
 
 ## Security

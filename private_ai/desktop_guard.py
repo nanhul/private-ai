@@ -10,7 +10,7 @@ def listener_owned(child):
         return False
     try:
         powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-        script = Path(__file__).with_name("verify-desktop-listener.ps1")
+        script = Path(__file__).resolve().parents[1] / "verify-desktop-listener.ps1"
         result = subprocess.run(
             [str(powershell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
              "-RootProcessId", str(child.pid)],

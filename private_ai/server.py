@@ -14,11 +14,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-import core
-import indexer
-import decision
-import local_store
-from bridge import Broker, Demo
+from private_ai import core
+from private_ai import indexer
+from private_ai import decision
+from private_ai import local_store
+from private_ai.bridge import Broker, Demo
 
 core.init()
 core.recover()
@@ -31,7 +31,7 @@ broker = Broker()
 mail = Demo() if os.environ.get("LOCAL_AI_DEMO") == "1" else broker
 sessions = {}
 chat_lock = asyncio.Lock()
-STATIC = Path(__file__).parent / "web"
+STATIC = core.ROOT / "web"
 
 
 class PolicyMCP(FastMCP):
@@ -407,8 +407,8 @@ async def webui_retention(*args):
     if not python.exists() or not (core.DATA / "webui" / "webui.db").exists():
         return True
     try:
-        proc = await asyncio.create_subprocess_exec(str(python), str(core.ROOT / "webui_retention.py"),
-            *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        proc = await asyncio.create_subprocess_exec(str(python), "-m", "tools.maintenance.webui_retention",
+            *args, cwd=core.ROOT, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         return await asyncio.wait_for(proc.wait(), 180) == 0
     except Exception:
         if "proc" in locals() and proc.returncode is None:

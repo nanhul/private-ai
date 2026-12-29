@@ -3,7 +3,7 @@ import argparse
 import asyncio
 import os
 import time
-import core
+from private_ai import core
 
 p = argparse.ArgumentParser()
 g = p.add_mutually_exclusive_group(required=True)

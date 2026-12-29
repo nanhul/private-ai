@@ -3,10 +3,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[2]
 for precision in ("int8", "fp32", "fp16"):
-    result = subprocess.run([sys.executable, str(root / "decision_benchmark.py"),
-                             "--precision", precision], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "-m", "tools.evaluation.decision_benchmark",
+                             "--precision", precision], capture_output=True, text=True, cwd=root)
     if result.returncode:
         print(precision, "FAILED", result.stderr[-500:])
         continue

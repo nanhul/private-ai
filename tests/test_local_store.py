@@ -4,18 +4,18 @@ import os
 import subprocess
 import sys
 
-import core
-import local_store
-from bridge import Broker
+from private_ai import core
+from private_ai import local_store
+from private_ai.bridge import Broker
 
 
 def test_bridge_connection_expires(monkeypatch):
     broker = Broker()
     assert not broker.connected()
-    monkeypatch.setattr("bridge.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("private_ai.bridge.time.monotonic", lambda: 100.0)
     broker.heartbeat()
     assert broker.connected()
-    monkeypatch.setattr("bridge.time.monotonic", lambda: 111.0)
+    monkeypatch.setattr("private_ai.bridge.time.monotonic", lambda: 111.0)
     assert not broker.connected()
 
 

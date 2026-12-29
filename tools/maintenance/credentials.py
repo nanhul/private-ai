@@ -2,7 +2,7 @@
 import argparse
 import os
 
-import core
+from private_ai import core
 
 p = argparse.ArgumentParser()
 g = p.add_mutually_exclusive_group(required=True)
@@ -17,7 +17,7 @@ if args.show:
         print(name + ": " + values[name])
 else:
     # Verify DPAPI round trips before removing the redundant plaintext file.
-    from windows_secrets import PREFIX
+    from private_ai.windows_secrets import PREFIX
     for name in names:
         if not core.setting("secret:" + name).startswith(PREFIX) or core.secret(name) != values[name]:
             raise RuntimeError("Credential verification failed")

@@ -3,7 +3,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
-import core
+from private_ai import core
 
 process = None
 configuration = None
@@ -39,7 +39,7 @@ async def classify(text, labels):
             process = None
         if not process:
             process = await asyncio.create_subprocess_exec(
-                str(python), str(core.ROOT / "decision_worker.py"), str(model), precision,
+                str(python), str(Path(__file__).with_name("decision_worker.py")), str(model), precision,
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
                 env={**os.environ, "HF_HUB_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1"})

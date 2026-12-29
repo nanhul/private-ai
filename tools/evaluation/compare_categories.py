@@ -5,10 +5,10 @@ import time
 from pathlib import Path
 
 import httpx
-from category_cases import CASES, LABELS
-from memory_sample import MemorySample
+from tools.evaluation.category_cases import CASES, LABELS
+from tools.evaluation.memory_sample import MemorySample
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[2]
 rows = []
 with MemorySample() as memory, httpx.Client(base_url="http://127.0.0.1:11435",
         timeout=360, trust_env=False) as client:
@@ -26,7 +26,7 @@ with MemorySample() as memory, httpx.Client(base_url="http://127.0.0.1:11435",
         rows.append({"expected": expected, "actual": actual, "correct": actual == expected,
                      "seconds": round(time.perf_counter() - start, 3)})
 python = root / ".webui-venv" / "Scripts" / "python.exe"
-decision = subprocess.run([str(python), str(root / "decision_benchmark.py"), "--precision", "fp32"],
+decision = subprocess.run([str(python), "-m", "tools.evaluation.decision_benchmark", "--precision", "fp32"],
                           capture_output=True, text=True, check=True, timeout=360)
 report = {"reasoning": {"model": "qwen3.5:9b-q4_K_M", "cases": rows,
           "correct": sum(r["correct"] for r in rows), "sampled_memory": memory.peak},

@@ -2,6 +2,13 @@
 
 This Windows deployment connects a local Ollama model to Thunderbird through an authenticated MCP server. The companion interface provides chat, permissions, action review and execution. Open WebUI is optional.
 
+## Project layout
+
+Runtime modules live in `private_ai/`. Evaluation and maintenance commands live
+in `tools/evaluation/` and `tools/maintenance/`. Run these commands from the
+project root with `python -m tools.<group>.<command>`. Windows launch scripts
+and their Python entry points remain at the root.
+
 ## Start
 
 From this directory, run:
@@ -17,22 +24,22 @@ services. The browser opens only after the listener is linked to the newly start
 Restore the minimized supervisor console and press Ctrl+C to stop
 the services it started. Use `-WhatIf` on the installer to preview its destination.
 
-Omit `--webui` for the companion interface alone. Open [the companion](http://127.0.0.1:8765) or [Open WebUI](http://127.0.0.1:8088). Use the admin token to unlock the companion. Credentials are protected with Windows DPAPI for the current Windows user. If needed, `credentials.py --show` displays the three setup tokens in your local terminal without creating a plaintext file. Create the first local Open WebUI administrator account if using WebUI. Select the local model and Private AI tool server in WebUI. Review staged actions in the companion.
+Omit `--webui` for the companion interface alone. Open [the companion](http://127.0.0.1:8765) or [Open WebUI](http://127.0.0.1:8088). Use the admin token to unlock the companion. Credentials are protected with Windows DPAPI for the current Windows user. If needed, `python -m tools.maintenance.credentials --show` displays the three setup tokens in your local terminal without creating a plaintext file. Create the first local Open WebUI administrator account if using WebUI. Select the local model and Private AI tool server in WebUI. Review staged actions in the companion.
 
 Press Ctrl+C in the launcher to stop the services it started. Existing services on the configured ports are reused. The dedicated Ollama instance uses port 11435 and leaves the usual port 11434 alone.
 
 ## Connect Thunderbird
 
 1. In Thunderbird open Add-ons and Themes, then the gear menu and Install Add-on From File. Select `private-ai-bridge.xpi` from this directory. Review the requested permissions before accepting.
-2. Open the extension options and enter the bridge token from your password manager or the explicit local `credentials.py --show` command.
+2. Open the extension options and enter the bridge token from your password manager or the explicit local `python -m tools.maintenance.credentials --show` command.
 3. Keep the optional provider retrieval setting off to prevent the bridge from requesting message bodies from the provider. Thunderbird cannot reliably establish whether a body is cached. Enabling this setting permits Thunderbird to contact the provider and is unsuitable for strictly local operation.
 4. Ask the companion to list folders or search messages. Tag changes are staged for review. Approval locks the action and immediately attempts execution. Failed actions remain visible in the queue. If a category tag is missing, the agent can stage creation of the Thunderbird tag definition for approval. Create definitions before assigning their returned keys to messages.
 
 The bridge uses Thunderbird APIs and the existing Thunderbird profile. Search can use metadata without reading bodies. For locally stored mbox mail, map each Thunderbird folder ID to its existing absolute mbox file path in MCP administration. Folder IDs and paths are available through the list folders tool and Thunderbird's local profile storage respectively. Only unique Message-ID matches are read, and files are opened read-only. Network drives, junctions and symlinks are rejected. This adapter currently supports mbox storage; Maildir and uncached messages remain unavailable for body reads. Do not guess paths or use a live mailbox copy as a backup.
 
-On Windows, `discover_mboxes.py` can match profile mbox files to bridge folders using a sample Message-ID. Run it without arguments for counts, or with `--apply` to save unique verified matches locally. The scan can take several minutes. `verify_thunderbird.py` checks the connection and a small sample without printing mail contents.
+On Windows, `python -m tools.maintenance.discover_mboxes` can match profile mbox files to bridge folders using a sample Message-ID. Run it without arguments for counts, or with `--apply` to save unique verified matches locally. The scan can take several minutes. `python -m tools.maintenance.verify_thunderbird` checks the connection and a small sample without printing mail contents.
 
-Missing category definitions can be staged using `stage_category_tags.py`. Review and approve them in the companion before assigning tags to messages.
+Missing category definitions can be staged using `python -m tools.maintenance.stage_category_tags`. Review and approve them in the companion before assigning tags to messages.
 
 For body-based searches, configure the local mbox mapping and build the local index in the companion. The index contains plaintext message content and is cleared on server restart to avoid stale references. Rebuild it when mail changes. Delete it from the companion when finished.
 
@@ -40,7 +47,7 @@ For body-based searches, configure the local mbox mapping and build the local in
 
 Services bind to loopback. Python services have an additional loopback-only socket guard. Ollama cloud access, WebUI cloud APIs, web search, code execution and telemetry are disabled in the launcher configuration. Browser and native-library traffic is outside the Python guard. Use an operating-system firewall for a stronger network boundary. Thunderbird continues its normal account synchronization independently.
 
-On Windows, `audit_network.py` samples TCP endpoints of the service process trees while running a synthetic inference benchmark. Results are saved in `data/network-audit.json`. This check excludes browser traffic, UDP and connections between samples. It cannot certify machine-wide isolation.
+On Windows, `python -m tools.maintenance.audit_network` samples TCP endpoints of the service process trees while running a synthetic inference benchmark. Results are saved in `data/network-audit.json`. This check excludes browser traffic, UDP and connections between samples. It cannot certify machine-wide isolation.
 
 The SQLite database, logs, WebUI data, model files and credentials live under `data`. Restrict access to this directory and protect backups. Use disk encryption where appropriate. Avoid exposing the ports to the network. Mail content can contain instructions intended to manipulate an agent. The server validates tool arguments and requires approval for tag changes, while the model may still make mistakes.
 
@@ -49,15 +56,15 @@ The SQLite database, logs, WebUI data, model files and credentials live under `d
 The default is the locally downloaded Qwen 3.5 9B Q4 model. Quantized and higher-precision candidates were tested on synthetic German and tool-use examples. The small test set is a starting point and does not establish accuracy on your mail. Benchmark scripts are included. The optional local decision classifier is disabled by default and can be enabled in the companion. Its scores are not calibrated.
 
 ```powershell
-.\.venv\Scripts\python.exe benchmark.py --help
-.\.venv\Scripts\python.exe decision_benchmark.py --help
+.\.venv\Scripts\python.exe -m tools.evaluation.benchmark --help
+.\.venv\Scripts\python.exe -m tools.evaluation.decision_benchmark --help
 ```
 
 Model downloads require network access during setup. Runtime inference uses local files. The model pull script and decision model download script are available for deliberate setup or updates. Keep model selection configurable and rerun benchmarks after upgrades.
 
 Benchmark reports include sampled total GPU memory and summed Ollama process working sets. These measurements include other GPU activity and can miss short peaks.
 
-Run `compare_categories.py` to compare the reasoning model and optional classifier on the same six synthetic German examples. The report is written to `data/category-comparison.json`. This small comparison is insufficient for selecting a classifier for real mail.
+Run `python -m tools.evaluation.compare_categories` to compare the reasoning model and optional classifier on the same six synthetic German examples. The report is written to `data/category-comparison.json`. This small comparison is insufficient for selecting a classifier for real mail.
 
 ## Rebuild and test
 
@@ -69,16 +76,16 @@ py -3.12 -m venv .venv
 py -3.12 -m venv .webui-venv
 .\.webui-venv\Scripts\python.exe -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
 .\.webui-venv\Scripts\python.exe -m pip install open-webui==0.14.3
-.\.venv\Scripts\python.exe package_extension.py
+.\.venv\Scripts\python.exe -m tools.maintenance.package_extension
 ```
 
-Start the launcher to make the dedicated Ollama endpoint available before pulling models with `pull_models.py`. The optional decision model can be downloaded with `download_decision.py` after installing its dependencies as described in that script.
+Start the launcher to make the dedicated Ollama endpoint available before pulling models with `python -m tools.maintenance.pull_models`. The optional decision model can be downloaded with `python -m tools.maintenance.download_decision` after installing its dependencies as described in that script.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 node --test tests/bridge.test.cjs
-.\.venv\Scripts\python.exe smoke.py
-.\.venv\Scripts\python.exe bridge_smoke.py
+.\.venv\Scripts\python.exe -m tools.maintenance.smoke
+.\.venv\Scripts\python.exe -m tools.maintenance.bridge_smoke
 ```
 
 The smoke test uses synthetic mail and real local inference. Actual Thunderbird pairing and end-to-end testing against your accounts require installing and authorizing the extension.
