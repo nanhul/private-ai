@@ -17,12 +17,14 @@ if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw 'Desktop lau
 if (-not (Test-Path -LiteralPath $powershell -PathType Leaf)) { throw 'Windows PowerShell not found.' }
 
 $destination = Join-Path $desktop 'Private AI.lnk'
-$arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $launcher + '"'
+$arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '" -FromShortcut'
+$legacyArguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $launcher + '"'
 if ($PSCmdlet.ShouldProcess($destination, 'Create Private AI desktop shortcut')) {
     $shell = New-Object -ComObject WScript.Shell
     if (Test-Path -LiteralPath $destination) {
         $existing = $shell.CreateShortcut($destination)
-        if ($existing.TargetPath -ne $powershell -or $existing.Arguments -ne $arguments) {
+        if ($existing.TargetPath -ne $powershell -or
+            $existing.Arguments -notin @($arguments, $legacyArguments)) {
             throw 'A different shortcut already uses the name Private AI.lnk. Rename it first.'
         }
     }

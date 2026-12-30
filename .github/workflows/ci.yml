@@ -45,6 +45,9 @@ jobs:
       - name: Desktop ownership synthetic tests
         shell: pwsh
         run: ./tests/desktop-ownership.test.ps1
+      - name: Desktop startup progress synthetic tests
+        shell: pwsh
+        run: ./tests/desktop-startup-progress.test.ps1
       - name: Synthetic HTTP bridge smoke test
         run: python -m tools.maintenance.bridge_smoke
 

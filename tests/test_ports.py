@@ -26,6 +26,7 @@ class PortTests(unittest.TestCase):
         response.__enter__.return_value = response
         response.read.return_value = b'{"service":"private-ai-companion"}'
         with patch.dict(os.environ, {"LOCAL_AI_ASSISTANT_PORT": "8767"}), \
+                patch.object(service_probe, "loopback_available", return_value=False), \
                 patch("urllib.request.OpenerDirector.open", return_value=response) as request:
             self.assertEqual(service_probe.status("assistant"), "ready")
             self.assertEqual(request.call_args.args[0], "http://127.0.0.1:8767/api/launcher-health")
