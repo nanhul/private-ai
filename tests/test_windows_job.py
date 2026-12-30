@@ -2,8 +2,38 @@
 import os
 import subprocess
 import sys
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
+
+from private_ai import windows_job
+
+
+@pytest.mark.parametrize("failure", ["create", "configure", "assign"])
+def test_job_setup_failure_is_fail_closed(monkeypatch, failure):
+    import ctypes
+
+    kernel = MagicMock()
+    kernel.CreateJobObjectW.return_value = 0 if failure == "create" else 17
+    kernel.SetInformationJobObject.return_value = failure != "configure"
+    kernel.GetCurrentProcess.return_value = 99
+    kernel.AssignProcessToJobObject.return_value = failure != "assign"
+    monkeypatch.setattr(windows_job, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(windows_job, "_job_handle", None)
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *a, **k: kernel, raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
+    monkeypatch.setattr(ctypes, "WinError", lambda code: OSError(code, "simulated access denied"), raising=False)
+
+    with pytest.raises(OSError, match="simulated access denied"):
+        windows_job.enable_crash_cleanup()
+    assert windows_job._job_handle is None
+    if failure == "create":
+        kernel.CloseHandle.assert_not_called()
+    else:
+        kernel.CloseHandle.assert_called_once_with(17)
+    if failure != "assign":
+        kernel.AssignProcessToJobObject.assert_not_called()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows Job Objects")

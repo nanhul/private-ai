@@ -1,4 +1,5 @@
 """Loopback service readiness checks for the desktop launcher."""
+import http.client
 import json
 import sys
 import urllib.error
@@ -26,6 +27,11 @@ def status(name):
     port, path, expected = SERVICES[name]
     if name == "assistant":
         port = assistant_port()
+    # On Windows, timed loopback connects can stall even when no service is
+    # listening. A successful exclusive bind establishes that the port is free
+    # at this instant without waiting for an HTTP timeout.
+    if loopback_available(port):
+        return "absent"
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
         with opener.open(f"http://127.0.0.1:{port}{path}", timeout=2) as response:
@@ -40,7 +46,7 @@ def status(name):
                 elif actual != value or type(actual) is not type(value):
                     return "conflict"
             return "ready"
-    except (urllib.error.HTTPError, ValueError):
+    except (urllib.error.HTTPError, http.client.HTTPException, ValueError, RecursionError):
         return "conflict"
     except (OSError, urllib.error.URLError):
         # A network timeout can occur even with no listener on Windows.
@@ -49,6 +55,16 @@ def status(name):
         return "absent" if loopback_available(port) else "conflict"
 
 
+def main(names):
+    """Return 2 for invalid checks or probe failures, never the absent code."""
+    if not names or any(name not in SERVICES for name in names):
+        return 2
+    try:
+        states = [status(name) for name in names]
+    except (ValueError, OSError, KeyError, http.client.HTTPException, RecursionError):
+        return 2
+    return 2 if "conflict" in states else 1 if "absent" in states else 0
+
+
 if __name__ == "__main__":
-    states = [status(name) for name in sys.argv[1:]]
-    sys.exit(2 if "conflict" in states else 1 if "absent" in states else 0)
+    sys.exit(main(sys.argv[1:]))
