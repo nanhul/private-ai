@@ -2,6 +2,38 @@
 const $ = id => document.getElementById(id);
 let csrf = "", lastActions = "", editing = false, selected = new Set(), settingsLoaded = false;
 let refreshInFlight = null, lastTurns = "";
+let lastConversations = "", chatBusy = false;
+function newConversationId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
+}
+function savedConversation() {
+  try {
+    const saved = sessionStorage.getItem("private-ai-conversation");
+    if (saved && /^(legacy|[0-9a-f]{32})$/.test(saved)) return saved;
+  } catch (_) {}
+  return newConversationId();
+}
+let conversation = savedConversation();
+function selectConversation(id) {
+  conversation = id;
+  try { sessionStorage.setItem("private-ai-conversation", id); } catch (_) {}
+  lastTurns = ""; lastConversations = "";
+}
+selectConversation(conversation);
+function renderConversations(items) {
+  const key = JSON.stringify([conversation, items]);
+  if (key === lastConversations) return;
+  const select = $("chatHistory");
+  select.replaceChildren();
+  const entries = [{id: conversation}, ...items.filter(item => item.id !== conversation)];
+  for (const item of entries) {
+    const label = item.id === conversation ? "Aktueller Chat" : item.id === "legacy" ? "Früherer Chat" :
+      "Chat vom " + new Date(item.updated * 1000).toLocaleString("de-DE");
+    const option = el("option", label); option.value = item.id; select.append(option);
+  }
+  select.value = conversation;
+  lastConversations = key;
+}
 const previews = new Map();
 const paneNames = ["chat", "queue", "admin"];
 const policyNames = {
@@ -218,12 +250,16 @@ function renderActions(actions) {
   }
 }
 async function refreshState() {
-  const s = await api("state");
+  const requestedConversation = conversation;
+  const s = await api("state?conversation=" + encodeURIComponent(requestedConversation));
+  if (requestedConversation !== conversation) return refreshState();
   $("login").hidden = true;
   $("workspace").hidden = false;
   $("mode").textContent = s.demo ? "Synthetische Testdaten" : s.bridge_connected ?
     "Thunderbird verbunden" : "Thunderbird nicht verbunden";
   $("mode").classList.toggle("connected", !!s.bridge_connected);
+  $("bridgeHelp").hidden = !!s.demo || !!s.bridge_connected;
+  renderConversations(s.conversations || []);
   $("indexStatus").textContent = JSON.stringify(s.index);
   const turnsKey = JSON.stringify(s.turns);
   if (turnsKey !== lastTurns) {
@@ -279,10 +315,27 @@ $("loginForm").onsubmit = async e => {
 $("chatForm").onsubmit = async e => {
   e.preventDefault();
   const message = $("message").value;
-  $("send").disabled = true; notice("Die Anfrage wird bearbeitet …");
-  try { await api("chat", {message}); $("message").value = ""; notice(""); await refresh(); }
+  chatBusy = true; $("send").disabled = $("newChat").disabled = $("chatHistory").disabled = true;
+  notice("Die Anfrage wird bearbeitet …");
+  try {
+    await api("chat", {message, conversation}); $("message").value = ""; notice("");
+    if (refreshInFlight) await refreshInFlight.catch(() => {});
+    await refresh();
+  }
   catch (err) { notice(err.message); }
-  finally { $("send").disabled = false; }
+  finally { chatBusy = false; $("send").disabled = $("newChat").disabled = $("chatHistory").disabled = false; }
+};
+$("newChat").onclick = async () => {
+  if (chatBusy) return;
+  selectConversation(newConversationId());
+  $("turns").replaceChildren(el("p", "Noch keine Nachrichten.", "empty"));
+  await refresh().catch(e => notice(e.message));
+};
+$("chatHistory").onchange = async () => {
+  if (chatBusy) return;
+  selectConversation($("chatHistory").value);
+  $("turns").replaceChildren();
+  await refresh().catch(e => notice(e.message));
 };
 $("approveBatch").onclick = () => approve([...selected].map(k => {
   const [id, version] = k.split(":"); return {id, version: Number(version)};
@@ -305,7 +358,7 @@ $("settingsForm").onsubmit = async e => {
   } catch (err) { notice(err.message); }
 };
 $("clearHistory").onclick = async () => {
-  if (!confirm("Chatverläufe und abgeschlossene Aktionen löschen?")) return;
+  if (!confirm("Alle Chatverläufe und abgeschlossenen Aktionen löschen?")) return;
   try {
     const r = await api("cleanup", {}); await refresh();
     if (!r.webui_cleared) notice("Open-WebUI-Verlauf konnte nicht vollständig gelöscht werden.");
