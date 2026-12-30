@@ -47,8 +47,17 @@ to the default.
 
 1. Generate `private-ai-bridge.xpi` with `python -m tools.maintenance.package_extension`. In Thunderbird open Add-ons and Themes, then the gear menu and Install Add-on From File. Select the generated XPI and review the requested permissions before accepting. Regenerate and reinstall it after updating the extension source.
 2. Open the extension options and enter the bridge token from your password manager or the explicit local `python -m tools.maintenance.credentials --show` command. Set the assistant port to match the launcher.
+   Use **Test connection** to verify the authenticated local connection. If it
+   fails, check that Private AI is running, the port matches, and the saved
+   token is the bridge token. After protocol updates, rebuild and reinstall
+   the XPI before testing.
 3. Keep the optional provider retrieval setting off to prevent the bridge from requesting message bodies from the provider. Thunderbird cannot reliably establish whether a body is cached. Enabling this setting permits Thunderbird to contact the provider and is unsuitable for strictly local operation.
 4. Ask the companion to list folders or search messages. Tag changes are staged for review. Approval locks the action and immediately attempts execution. Failed actions remain visible in the queue. If a category tag is missing, the agent can stage creation of the Thunderbird tag definition for approval. Create definitions before assigning their returned keys to messages.
+
+New browser tabs start a fresh chat. Use **Chatverlauf** to reopen a retained
+conversation, or **Neuer Chat** to start another without deleting history.
+The settings control for deleting all chats also deletes completed actions and
+requests Open WebUI history cleanup.
 
 The bridge uses Thunderbird APIs and the existing Thunderbird profile. Search can use metadata without reading bodies. For locally stored mbox mail, map each Thunderbird folder ID to its existing absolute mbox file path in MCP administration. Folder IDs and paths are available through the list folders tool and Thunderbird's local profile storage respectively. Only unique Message-ID matches are read, and files are opened read-only. Network drives, junctions and symlinks are rejected. This adapter currently supports mbox storage; Maildir and uncached messages remain unavailable for body reads. Do not guess paths or use a live mailbox copy as a backup.
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Private AI local bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local, authenticated Thunderbird message and tag bridge.",
   "browser_specific_settings": {"gecko": {"id": "private-ai-bridge@local.invalid", "strict_min_version": "128.0"}},
   "permissions": ["accountsRead", "messagesRead", "messagesUpdate", "messagesTagsList", "messagesTags", "storage", "http://127.0.0.1/*"],

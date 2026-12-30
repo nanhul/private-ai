@@ -9,7 +9,7 @@ const web = path.join(__dirname, "../web");
 const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(web, "app.js"), "utf8");
 
-function fixture() {
+function fixture(state = {actions: [], turns: [], conversations: [], policies: {}, index: {}, bridge_connected: true}) {
   const elements = new Map(), listeners = new Map(), requests = [];
   class Element {
     constructor(tag) {
@@ -42,16 +42,35 @@ function fixture() {
   const fetch = async (url, options) => {
     if (url === "/api/session") return new Promise(() => {});
     requests.push({url, options});
-    const data = url === "/api/state"
-      ? {actions: [], turns: [], policies: {}, index: {}, bridge_connected: true}
+    const data = url.startsWith("/api/state?")
+      ? state
       : {status: "denied"};
     return {ok: true, status: 200, json: async () => data};
   };
-  const context = vm.createContext({document, window, location, fetch,
+  const storage = new Map();
+  const sessionStorage = {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)};
+  const context = vm.createContext({document, window, location, fetch, sessionStorage, crypto: require("node:crypto").webcrypto,
     confirm: () => confirmed, alert() {}, setInterval() {}});
   vm.runInContext(script, context);
-  return {context, elements, requests, location, listeners, setConfirm(value) { confirmed = value; }};
+  return {context, elements, requests, location, listeners, storage, setConfirm(value) { confirmed = value; }};
 }
+
+test("new chats are isolated and previous chats remain selectable", async () => {
+  const f = fixture({actions: [], turns: [], conversations: [{id: "legacy", updated: 1700000000}],
+    policies: {}, index: {}, bridge_connected: false});
+  const first = f.storage.get("private-ai-conversation");
+  assert.match(first, /^[0-9a-f]{32}$/);
+  await f.context.refreshState();
+  assert.equal(f.elements.get("bridgeHelp").hidden, false);
+  assert.equal(f.elements.get("chatHistory").children[1].value, "legacy");
+  await f.elements.get("newChat").onclick();
+  const second = f.storage.get("private-ai-conversation");
+  assert.notEqual(first, second);
+  f.elements.get("chatHistory").value = "legacy";
+  await f.elements.get("chatHistory").onchange();
+  assert.equal(f.storage.get("private-ai-conversation"), "legacy");
+  assert.ok(f.requests.some(r => r.url === "/api/state?conversation=legacy"));
+});
 
 test("panes support mouse and keyboard navigation", () => {
   const f = fixture();

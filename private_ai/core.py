@@ -87,6 +87,9 @@ def init():
           id TEXT PRIMARY KEY, role TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS turns_created ON turns(created);
         """)
+        if "conversation" not in {row["name"] for row in db.execute("PRAGMA table_info(turns)")}:
+            db.execute("ALTER TABLE turns ADD COLUMN conversation TEXT")
+        db.execute("CREATE INDEX IF NOT EXISTS turns_conversation ON turns(conversation, created)")
 
 
 def setting(key, default=None):
@@ -242,18 +245,39 @@ def recover():
                    (dumps({"error": "Server stopped during execution; check Thunderbird before retrying."}), time.time()))
 
 
-def add_turn(role, content):
+def conversation_id(value):
+    if value == "legacy" or isinstance(value, str) and len(value) == 32 and all(
+            c in "0123456789abcdef" for c in value):
+        return value
+    raise ValueError("Invalid conversation")
+
+
+def add_turn(role, content, conversation="legacy"):
+    conversation = conversation_id(conversation)
     with connect() as db:
-        db.execute("INSERT INTO turns VALUES (?,?,?,?)", (uid(), role, content, time.time()))
+        db.execute("INSERT INTO turns (id,role,content,created,conversation) VALUES (?,?,?,?,?)",
+                   (uid(), role, content, time.time(), None if conversation == "legacy" else conversation))
 
 
-def turns(limit=None):
+def turns(limit=None, conversation=None):
+    where, params = "", ()
+    if conversation is not None:
+        conversation = conversation_id(conversation)
+        where, params = (" WHERE conversation IS NULL", ()) if conversation == "legacy" else (
+            " WHERE conversation=?", (conversation,))
     with connect() as db:
         if limit is None:
-            return [dict(r) for r in db.execute("SELECT * FROM turns ORDER BY created")]
-        rows = db.execute("SELECT * FROM turns ORDER BY created DESC LIMIT ?",
-                          (max(0, int(limit)),)).fetchall()
+            return [dict(r) for r in db.execute("SELECT * FROM turns" + where + " ORDER BY created, rowid", params)]
+        rows = db.execute("SELECT * FROM turns" + where + " ORDER BY created DESC, rowid DESC LIMIT ?",
+                          (*params, max(0, int(limit)))).fetchall()
         return [dict(r) for r in reversed(rows)]
+
+
+def conversations():
+    with connect() as db:
+        return [{"id": row[0] or "legacy", "updated": row[1]} for row in db.execute(
+            "SELECT conversation, MAX(created) AS updated FROM turns "
+            "GROUP BY conversation ORDER BY updated DESC")]
 
 
 def cleanup(clear=False):

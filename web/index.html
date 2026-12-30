@@ -31,10 +31,16 @@
         <button type="button" id="tab-admin" role="tab" data-pane="admin" aria-controls="pane-admin" aria-selected="false" tabindex="-1">MCP-Verwaltung</button>
       </nav>
       <p id="notice" role="status" aria-live="polite"></p>
+      <p id="bridgeHelp" class="subpanel" hidden>Thunderbird ist nicht verbunden. Prüfe, ob die aktuelle Private-AI-Erweiterung installiert ist und ihr Bridge-Token sowie der Assistent-Port zu dieser Instanz passen. Die Einrichtung steht in der README.</p>
       <section id="pane-chat" class="pane" role="tabpanel" aria-labelledby="tab-chat">
         <p class="eyebrow">Assistenz</p>
         <h2>Chat</h2>
         <p class="muted">Stelle Fragen zu deinen lokal verfügbaren E-Mails.</p>
+        <div class="toolbar">
+          <button id="newChat" type="button" class="secondary">Neuer Chat</button>
+          <label for="chatHistory">Chatverlauf</label>
+          <select id="chatHistory" aria-label="Chatverlauf auswählen"></select>
+        </div>
         <div id="turns" class="turns" aria-live="polite"></div>
         <form id="chatForm" class="compose">
           <label for="message">Deine Nachricht</label>
@@ -81,7 +87,7 @@
           <p class="muted">Optional. Verwende absolute Pfade zu vorhandenen lokalen mbox-Dateien. Es werden nur eindeutige Message-ID-Treffer gelesen.</p>
           <button type="submit">Einstellungen speichern</button>
         </form>
-        <button id="clearHistory" type="button" class="danger">Chat und abgeschlossene Aktionen löschen</button>
+        <button id="clearHistory" type="button" class="danger">Alle Chats und abgeschlossene Aktionen löschen</button>
       </section>
     </div>
   </main>

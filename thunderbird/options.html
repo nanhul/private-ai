@@ -1,8 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Private AI bridge</title></head>
 <body><h1>Local bridge pairing</h1><p>Enter the bridge token printed by the local server launcher.</p>
-<form id="pair"><label>Bridge token <input id="token" type="password" required></label><button>Save</button></form>
+<form id="pair"><label>Bridge token <input id="token" type="password" required></label><button>Save token</button></form>
 <form id="portForm"><label>Assistant port <input id="port" type="number" min="1024" max="65535" value="8765" required></label>
 <button>Save port</button></form>
 <p><label><input id="remote" type="checkbox"> Allow Thunderbird to retrieve message bodies from the mail provider when they are not cached. This may contact the provider.</label></p>
 <button id="saveRemote">Save body access setting</button>
-<p id="status"></p><script src="options.js"></script></body></html>
+<p><button id="testConnection" type="button">Test connection</button></p>
+<p id="status" role="status" aria-live="polite"></p><script src="bridge-security.js"></script><script src="options.js"></script></body></html>
