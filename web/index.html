@@ -90,6 +90,13 @@
           <div id="policies" class="policies"></div>
           <label for="model">Lokales Ollama-Modell</label>
           <input id="model" required>
+          <label for="contextLength">Kontextlänge für Ollama</label>
+          <select id="contextLength">
+            <option value="4096">4K</option><option value="8192">8K</option>
+            <option value="16384">16K</option><option value="32768">32K</option>
+            <option value="65536">64K</option>
+          </select>
+          <p class="muted">Größere Kontexte benötigen mehr VRAM. Die Änderung gilt ab dem nächsten Modellaufruf.</p>
           <label for="precision">Präzision des optionalen Entscheidungsmodells</label>
           <select id="precision"><option value="int8">INT8 dynamisch</option><option value="fp32">FP32</option><option value="fp16">FP16</option></select>
           <label for="days">Aufbewahrung in Tagen</label>
