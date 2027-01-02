@@ -12,6 +12,18 @@ Task knowledge comes from MCP tool descriptions and schemas or local `SKILL.md`
 files. Keep the framework system prompt concise. Skills describe procedures,
 examples and tool usage. They cannot grant permissions or execute commands.
 
+## Ownership
+
+| Responsibility | Owner |
+|---|---|
+| Chat interface and local conversation history | Open WebUI, subject to evaluation |
+| Model inference | Ollama |
+| Bootstrap and service lifecycle | Private AI |
+| MCP tools and discovery | Private AI |
+| Permissions and approvals | Private AI |
+| System prompt and skills | Private AI Admin |
+| Thunderbird integration | Private AI bridge |
+
 ## Implementation stages
 
 1. Evaluate the pinned Open WebUI version with synthetic mail. Verify local-only
@@ -31,6 +43,7 @@ examples and tool usage. They cannot grant permissions or execute commands.
 5. Select relevant enabled skills for each task using their descriptions.
    Include selected instructions in the model context and show which skills
    were used. Avoid loading every skill into the context window.
+   Start with email search, subscription review, spam review and categorization.
 6. Add an Admin tool tree grouped by MCP server and tool. Show descriptions,
    input schemas and current permissions. Refresh from discovery and retain
    server-side enforcement for every invocation and approval.
@@ -42,6 +55,11 @@ examples and tool usage. They cannot grant permissions or execute commands.
    only after checking feature parity and retaining a rollback path. If an
    upstream feature is missing, evaluate contribution or a supported extension
    before maintaining a local fork.
+
+The first milestone is the Open WebUI compatibility assessment in step 1.
+Exercise synthetic search and reading, stage a tag change, and review it in
+Private AI. Verify tool timeouts, pagination, context usage, approval enforcement
+and local-only operation. Record gaps and the decision before switching defaults.
 
 ## Frontend integration
 
