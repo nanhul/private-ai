@@ -86,7 +86,7 @@ test("submitting shows the message immediately and renders the streamed answer",
   const submitted = f.elements.get("chatForm").onsubmit({preventDefault() {}});
   assert.equal(f.elements.get("message").value, "");
   assert.equal(f.elements.get("turns").children[0].children[1].textContent, "Hallo");
-  assert.equal(f.elements.get("send").disabled, true);
+  assert.equal(f.elements.get("send").textContent, "Folgefrage vormerken");
   const bytes = new TextEncoder().encode('{"type":"delta","text":"## Grüße"}\n{"type":"done","message":"## Grüße"}\n');
   const body = new ReadableStream({start(controller) {
     for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
@@ -96,6 +96,53 @@ test("submitting shows the message immediately and renders the streamed answer",
   await submitted;
   assert.equal(f.elements.get("send").disabled, false);
   assert.ok(f.requests.some(r => r.url === "/api/chat/stream"));
+});
+
+function streamed(events) {
+  const bytes = new TextEncoder().encode(events.map(e => JSON.stringify(e) + "\n").join(""));
+  return {ok: true, body: new ReadableStream({start(c) { c.enqueue(bytes); c.close(); }})};
+}
+
+test("follow-up waits for the current response and is sent sequentially", async () => {
+  let release, calls = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  const f = fixture(undefined, () => ++calls === 1 ? pending : streamed([{type: "done", message: "Zwei"}]));
+  f.elements.get("message").value = "Eins";
+  const first = f.elements.get("chatForm").onsubmit({preventDefault() {}});
+  f.elements.get("message").value = "Danach";
+  await f.elements.get("chatForm").onsubmit({preventDefault() {}});
+  assert.equal(calls, 1);
+  assert.equal(f.elements.get("queuedFollowup").hidden, false);
+  assert.equal(f.elements.get("queuedText").textContent, "Danach");
+  release(streamed([{type: "done", message: "Eins fertig"}]));
+  await first;
+  assert.equal(calls, 2);
+  assert.deepEqual(f.requests.filter(r => r.url === "/api/chat/stream").map(r => JSON.parse(r.options.body).message), ["Eins", "Danach"]);
+  assert.equal(f.elements.get("queuedFollowup").hidden, true);
+});
+
+test("tool activity shows running and final status, including historical errors", () => {
+  const f = fixture();
+  const view = f.context.appendTurn("assistant", "Antwort");
+  f.context.toolActivity(view, {type: "tool", name: "search_messages", state: "running"});
+  assert.equal(view.activity.details.open, true);
+  f.context.toolActivity(view, {type: "tool", name: "search_messages", state: "error", message: "Zeitüberschreitung"});
+  assert.equal(view.activity.items.length, 1);
+  assert.match(view.activity.items[0].node.textContent, /Fehlgeschlagen.*Zeitüberschreitung/);
+  const historical = f.context.appendTurn("assistant", "Fehler", [
+    {type: "tool", name: "list_tags", state: "success"}
+  ]);
+  assert.match(historical.activity.items[0].node.textContent, /Erledigt/);
+});
+
+test("an unconfirmed network failure keeps the question visible across refreshes", async () => {
+  const f = fixture(undefined, () => { throw Error("Verbindung unterbrochen"); });
+  f.elements.get("message").value = "Frage bleibt";
+  await f.elements.get("chatForm").onsubmit({preventDefault() {}});
+  await f.context.refreshState();
+  const turns = f.elements.get("turns").children;
+  assert.equal(turns[0].children[1].textContent, "Frage bleibt");
+  assert.match(turns[1].children[1].children[0].children[0].textContent, /Übertragung nicht bestätigt/);
 });
 
 test("panes support mouse and keyboard navigation", () => {

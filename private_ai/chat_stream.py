@@ -1,6 +1,8 @@
 """Read Ollama's newline-delimited chat stream without exposing reasoning fields."""
 import json
 
+from private_ai.runtime_status import record_generation
+
 
 def merge_call(calls, indexed, fragment):
     function = fragment.get("function") or {}
@@ -33,6 +35,8 @@ async def model_events(client, payload):
             if not line:
                 continue
             chunk = json.loads(line)
+            if chunk.get("done") is True:
+                record_generation(payload.get("model"), chunk)
             if chunk.get("error"):
                 raise RuntimeError("Das lokale Modell hat einen Fehler gemeldet.")
             done = done or chunk.get("done") is True

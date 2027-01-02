@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Private AI – Lokale Assistenz</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/runtime-status.css">
   <script defer src="/markdown.js"></script>
   <script defer src="/app.js"></script>
   <script defer src="/queue-filter.js"></script>
+  <script defer src="/runtime-status.js"></script>
 </head>
 <body>
   <header class="masthead">
@@ -43,6 +45,15 @@
           <select id="chatHistory" aria-label="Chatverlauf auswählen"></select>
         </div>
         <div id="turns" class="turns" aria-live="polite"></div>
+        <div id="queuedFollowup" class="queued-followup" hidden>
+          <strong>Vorgemerkte Folgefrage</strong>
+          <p id="queuedText"></p>
+          <p id="queuedStatus" class="muted" role="status"></p>
+          <div class="toolbar">
+            <button id="sendQueued" type="button" class="secondary" hidden>Jetzt senden</button>
+            <button id="editQueued" type="button" class="secondary">Zurück in den Entwurf</button>
+          </div>
+        </div>
         <form id="chatForm" class="compose">
           <label for="message">Deine Nachricht</label>
           <textarea id="message" rows="3" required placeholder="Welche E-Mails weisen auf aktive Abonnements hin?"></textarea>

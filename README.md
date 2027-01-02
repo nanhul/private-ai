@@ -58,6 +58,12 @@ to the default.
 
 New browser tabs start a fresh chat. Use **Chatverlauf** to reopen a retained
 conversation, or **Neuer Chat** to start another without deleting history.
+The chat shows tool activity and keeps failed turns in the conversation.
+Follow-up messages sent while an answer is running wait in the browser until
+the current request finishes. Review pending actions in the approval queue.
+The local runtime status panel shows available hardware and model metrics.
+Context headroom is an estimate based on the last reported generation;
+unavailable metrics are shown as such.
 The settings control for deleting all chats also deletes completed actions and
 requests Open WebUI history cleanup.
 

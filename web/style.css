@@ -161,6 +161,10 @@ input:not([type="checkbox"]):focus, textarea:focus, select:focus { border-color:
 .markdown table { border-collapse: collapse; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 5px 9px; text-align: left; }
 .turn.streaming { border-color: var(--accent); }
+.tool-activity { border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 0; }
+.tool-activity ul { margin: 6px 0; padding-left: 22px; }
+.queued-followup { margin-top: 12px; padding: 12px 16px; border: 1px dashed var(--accent); border-radius: 10px; }
+.queued-followup p { margin: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .turn.user { background: var(--accent-soft); border-color: #b9ccec; }
 .card {
   border: 1px solid var(--line);
