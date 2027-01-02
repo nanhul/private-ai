@@ -99,7 +99,10 @@ def test_chat_rejects_nonlocal_model_endpoint_before_connecting(monkeypatch, tmp
     setup_chat(monkeypatch, tmp_path)
     monkeypatch.setenv("LOCAL_AI_OLLAMA_URL", "http://example.invalid:11435")
 
+    client_calls = []
+
     def forbidden_client(**kwargs):
+        client_calls.append(kwargs)
         raise AssertionError("A nonlocal connection must not be attempted")
 
     monkeypatch.setattr(server.httpx, "AsyncClient", forbidden_client)
@@ -110,6 +113,7 @@ def test_chat_rejects_nonlocal_model_endpoint_before_connecting(monkeypatch, tmp
     events = asyncio.run(run())
     assert events[-1]["type"] == "error"
     assert "example.invalid" not in str(events)
+    assert client_calls == []
 
 
 def test_disconnect_closes_chat_lock_and_records_interrupted_tool(monkeypatch, tmp_path):
