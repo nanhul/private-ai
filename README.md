@@ -45,8 +45,8 @@ to the default.
 
 ## Connect Thunderbird
 
-1. Generate `private-ai-bridge.xpi` with `python -m tools.maintenance.package_extension`. In Thunderbird open Add-ons and Themes, then the gear menu and Install Add-on From File. Select the generated XPI and review the requested permissions before accepting. Regenerate and reinstall it after updating the extension source.
-   If Windows prevents replacement, the command prints a new XPI path instead.
+1. Generate `private-ai-bridge-<version>.xpi` with `python -m tools.maintenance.package_extension`. The version comes from `thunderbird/manifest.json`. In Thunderbird open Add-ons and Themes, then the gear menu and Install Add-on From File. Select the generated XPI and review the requested permissions before accepting. Regenerate and reinstall it after updating the extension source.
+   If Windows prevents replacement, close the program holding the file and retry. The existing XPI is preserved on failure.
    Install the path it prints. Use `--output <path>` to choose another destination.
 2. Open the extension options and enter the bridge token from your password manager or the explicit local `python -m tools.maintenance.credentials --show` command. Set the assistant port to match the launcher.
    Use **Test connection** to verify the authenticated local connection. If it

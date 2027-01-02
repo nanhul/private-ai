@@ -37,11 +37,10 @@ def test_locked_destination_keeps_old_and_returns_new_archive(tmp_path, monkeypa
         raise OSError(errno.EINVAL, "synthetic filesystem error")
 
     monkeypatch.setattr(package_extension.os, "replace", cannot_replace)
-    result, warning = package_extension.package(source, output)
-    assert warning.errno == errno.EINVAL and result != output
+    with pytest.raises(OSError, match="synthetic filesystem"):
+        package_extension.package(source, output)
     assert output.read_bytes() == b"old"
-    with ZipFile(result) as archive:
-        assert archive.read("background.js") == b"// synthetic"
+    assert not list(tmp_path.glob("private-ai-bridge-*"))
 
 
 def test_failed_build_removes_only_its_temporary_file(tmp_path):
@@ -87,10 +86,17 @@ def test_unwritable_output_directory_uses_system_temp(tmp_path, monkeypatch):
     monkeypatch.setattr(package_extension.tempfile, "mkstemp", create_temp)
     monkeypatch.setattr(package_extension.tempfile, "gettempdir", lambda: str(fallback))
     monkeypatch.setattr(package_extension.os, "replace", cannot_replace)
-    result, warning = package_extension.package(source, tmp_path / "bridge.xpi")
-    assert result.parent == fallback and isinstance(warning, PermissionError)
-    with ZipFile(result) as archive:
-        assert archive.read("manifest.json") == b"synthetic manifest.json"
+    with pytest.raises(PermissionError, match="locked destination"):
+        package_extension.package(source, tmp_path / "bridge.xpi")
+    assert not list(fallback.iterdir())
+
+
+def test_default_output_uses_manifest_version(tmp_path):
+    (tmp_path / "manifest.json").write_text('{"version":"0.3.0"}', encoding="utf-8")
+    assert package_extension.default_output(tmp_path).name == "private-ai-bridge-0.3.0.xpi"
+    (tmp_path / "manifest.json").write_text('{"version":"../bad"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="version"):
+        package_extension.default_output(tmp_path)
 
 
 def test_fallback_temp_inside_source_is_rejected(tmp_path, monkeypatch):

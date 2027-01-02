@@ -1,6 +1,8 @@
 """Build the Thunderbird extension without truncating an existing XPI."""
 import argparse
+import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -9,6 +11,13 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[2]
 EXTENSION_FILES = ("background.js", "bridge-security.js", "manifest.json", "options.html", "options.js")
+
+
+def default_output(source):
+    version = json.loads((Path(source) / "manifest.json").read_text(encoding="utf-8"))["version"]
+    if not isinstance(version, str) or not re.fullmatch(r"\d+(?:\.\d+){1,3}", version):
+        raise ValueError("Invalid extension version.")
+    return ROOT / f"private-ai-bridge-{version}.xpi"
 
 
 def package(source, destination):
@@ -21,12 +30,12 @@ def package(source, destination):
     # Build beside the destination first. Some Windows filesystems cannot
     # truncate or replace an XPI while Thunderbird has it open.
     try:
-        fd, name = tempfile.mkstemp(prefix="private-ai-bridge-", suffix=".xpi", dir=destination.parent)
+        fd, name = tempfile.mkstemp(prefix="private-ai-bridge-", suffix=".tmp", dir=destination.parent)
     except OSError:
         tempdir = Path(tempfile.gettempdir()).resolve()
         if tempdir.is_relative_to(source):
             raise OSError("The system temporary directory is inside the extension source directory.")
-        fd, name = tempfile.mkstemp(prefix="private-ai-bridge-", suffix=".xpi", dir=tempdir)
+        fd, name = tempfile.mkstemp(prefix="private-ai-bridge-", suffix=".tmp", dir=tempdir)
     temporary = Path(name)
     try:
         with os.fdopen(fd, "w+b") as stream:
@@ -49,19 +58,19 @@ def package(source, destination):
     try:
         os.replace(temporary, destination)
         return destination, None
-    except OSError as exc:
-        # The completed archive remains usable even if the original is locked
-        # or the destination filesystem does not support replacement.
-        return temporary, exc
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT / "private-ai-bridge.xpi",
+    parser.add_argument("--output", type=Path, default=None,
                         help="Preferred output path")
     args = parser.parse_args(argv)
     try:
-        path, warning = package(ROOT / "thunderbird", args.output)
+        source = ROOT / "thunderbird"
+        path, warning = package(source, args.output or default_output(source))
     except (OSError, ValueError) as exc:
         print(f"Could not build the extension: {exc}", file=sys.stderr)
         return 1
