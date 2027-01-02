@@ -319,6 +319,7 @@ async def state(request: Request, conversation: str = "legacy"):
             "conversations": core.conversations(),
             "retention_days": core.setting("retention_days", 30),
             "model": core.setting("model", "qwen3.5:9b-q4_K_M"),
+            "context_length": core.setting("context_length", 16384),
             "demo": isinstance(mail, Demo), "index": indexer.status(),
             "bridge_connected": broker.connected(),
             "local_mbox": core.setting("local_mbox", {}),
@@ -364,6 +365,11 @@ async def settings(request: Request):
         if body["decision_precision"] not in ("int8", "fp32", "fp16"):
             raise ValueError("Invalid decision precision")
         core.set_setting("decision_precision", body["decision_precision"])
+    if "context_length" in body:
+        value = body["context_length"]
+        if type(value) is not int or value not in (4096, 8192, 16384, 32768, 65536):
+            raise ValueError("Invalid context length")
+        core.set_setting("context_length", value)
     return {"ok": True}
 
 
@@ -608,7 +614,8 @@ async def run_chat_events(prompt, conversation, progress):
                 raise ValueError("Selected model is not installed locally")
             for _ in range(12):
                 msg = None
-                async for event in model_events(client, {"model": model, "messages": messages, "tools": tools}):
+                async for event in model_events(client, {"model": model, "messages": messages, "tools": tools,
+                        "options": {"num_ctx": core.setting("context_length", 16384)}}):
                     if event["type"] == "message":
                         msg = event["message"]
                     else:
@@ -694,7 +701,8 @@ async def run_chat_events(prompt, conversation, progress):
                 messages.append({"role": "user", "content": "Summarize the evidence gathered so far in the user's language. "
                     "Cite references, explain any incomplete search, and report only actions actually staged. "
                     "Do not request more tools."})
-                async for event in model_events(client, {"model": model, "messages": messages, "think": False}):
+                async for event in model_events(client, {"model": model, "messages": messages, "think": False,
+                        "options": {"num_ctx": core.setting("context_length", 16384)}}):
                     if event["type"] == "message":
                         final = event["message"].get("content", "")
                     else:

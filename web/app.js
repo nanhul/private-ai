@@ -363,6 +363,7 @@ async function refreshState() {
   if (!editing && key !== lastActions) { renderActions(s.actions); lastActions = key; }
   if (!settingsLoaded) {
     $("model").value = s.model;
+    $("contextLength").value = String(s.context_length || 16384);
     $("days").value = s.retention_days;
     $("precision").value = s.decision_precision;
     $("mbox").value = JSON.stringify(s.local_mbox || {}, null, 2);
@@ -519,7 +520,7 @@ $("settingsForm").onsubmit = async e => {
   try {
     const policies = {};
     for (const s of $("policies").querySelectorAll("select")) policies[s.dataset.name] = s.value;
-    await api("settings", {policies, model: $("model").value, decision_precision: $("precision").value,
+    await api("settings", {policies, model: $("model").value, context_length: Number($("contextLength").value), decision_precision: $("precision").value,
       retention_days: Number($("days").value), local_mbox: JSON.parse($("mbox").value)});
     settingsLoaded = false; await refresh(); notice("Einstellungen gespeichert.");
   } catch (err) { notice(err.message); }

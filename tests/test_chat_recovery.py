@@ -61,10 +61,12 @@ def test_tool_failure_is_visible_persisted_and_available_to_followup(monkeypatch
 
     async def run():
         first = [event async for event in server.chat_events("Synthetische Suche", "a" * 32)]
+        core.set_setting("context_length", 32768)
         second = [event async for event in server.chat_events("Warum?", "a" * 32)]
         return first, second
 
     first, _ = asyncio.run(run())
+    assert [p["options"]["num_ctx"] for p in payloads] == [16384, 16384, 32768]
     assert [e["state"] for e in first if e["type"] == "tool"] == ["running", "error"]
     assert "timeout" in payloads[1]["messages"][-1]["content"]
     assert "sensitive message content" not in str(payloads)
@@ -72,6 +74,25 @@ def test_tool_failure_is_visible_persisted_and_available_to_followup(monkeypatch
     assert [t["role"] for t in turns] == ["user", "assistant", "user", "assistant"]
     assert turns[1]["activity"][0]["state"] == "error"
     assert "Previous tool failures" in payloads[2]["messages"][2]["content"]
+
+
+def test_context_setting_validates_and_persists(monkeypatch, tmp_path):
+    import pytest
+
+    setup_chat(monkeypatch, tmp_path)
+
+    class Request:
+        def __init__(self, value):
+            self.value = value
+
+        async def json(self):
+            return {"context_length": self.value}
+
+    asyncio.run(server.settings(Request(32768)))
+    assert core.setting("context_length") == 32768
+    for invalid in (True, "16384", 0, 1000000):
+        with pytest.raises(ValueError, match="context length"):
+            asyncio.run(server.settings(Request(invalid)))
 
 
 def test_model_failure_preserves_question_and_safe_error(monkeypatch, tmp_path):
