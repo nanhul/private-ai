@@ -3,8 +3,10 @@
 ## Direction
 
 Private AI is the local-first framework. It owns bootstrap, service lifecycle,
-the companion GUI, model orchestration, MCP discovery, permissions and approvals.
+the Admin and approval GUI, MCP discovery, permissions and approvals.
 Email is the first capability supplied by the Thunderbird integration.
+Evaluate Open WebUI as the primary chat frontend and model interaction layer.
+Keep the companion chat available during evaluation and as a fallback.
 
 Task knowledge comes from MCP tool descriptions and schemas or local `SKILL.md`
 files. Keep the framework system prompt concise. Skills describe procedures,
@@ -12,24 +14,43 @@ examples and tool usage. They cannot grant permissions or execute commands.
 
 ## Implementation stages
 
-1. Rename the MCP administration tab to **Admin**. Keep the existing settings
-   and approval boundaries intact.
-2. Store the editable system prompt in local application settings. Supply a
+1. Evaluate the pinned Open WebUI version with synthetic mail. Verify local-only
+   operation, MCP authentication, tool results and streaming, conversation
+   history, automatic scrolling with tool details open, and per-message copy.
+   Check its license and extension options before considering a fork.
+2. Rename the companion MCP administration tab to **Admin**. Keep approvals
+   and permissions in Private AI. Link users to Admin from the chat workflow.
+   Prefer upstream configuration and supported integrations over custom UI.
+3. Store the editable system prompt in local application settings. Supply a
    default and a reset action. Include framework safety instructions separately
    so editing task guidance cannot remove authorization checks.
-3. Discover local skills from a dedicated directory using a fixed `SKILL.md`
+4. Discover local skills from a dedicated directory using a fixed `SKILL.md`
    convention. Define metadata for name and description. Validate paths and
    sizes, reject links outside the directory, and provide create, edit, enable,
    disable and delete controls in Admin. Keep private user edits outside Git.
-4. Select relevant enabled skills for each task using their descriptions.
+5. Select relevant enabled skills for each task using their descriptions.
    Include selected instructions in the model context and show which skills
    were used. Avoid loading every skill into the context window.
-5. Add an Admin tool tree grouped by MCP server and tool. Show descriptions,
+6. Add an Admin tool tree grouped by MCP server and tool. Show descriptions,
    input schemas and current permissions. Refresh from discovery and retain
    server-side enforcement for every invocation and approval.
-6. Test discovery, edits, persistence, invalid paths, permission changes and
+7. Test discovery, edits, persistence, invalid paths, permission changes and
    prompt assembly with synthetic tools and skills. Verify the GUI and local
    model integration before rollout.
+8. If the evaluation passes, make Open WebUI the default chat entry point.
+   Keep the companion for Admin and approvals. Retire duplicate chat features
+   only after checking feature parity and retaining a rollback path. If an
+   upstream feature is missing, evaluate contribution or a supported extension
+   before maintaining a local fork.
+
+## Frontend integration
+
+Open WebUI is currently optional and connects to the authenticated MCP endpoint.
+Verify how its system prompts and skills reach the model before choosing a
+single source of truth. If Admin-managed instructions cannot be applied through
+supported interfaces, document the gap and keep the companion workflow until
+it is resolved. Avoid exposing approval credentials or enabling execution tools
+that bypass Private AI permissions. Keep chat history and inference local.
 
 ## Boundaries
 
