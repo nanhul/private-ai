@@ -64,10 +64,13 @@ async def execute(name, args):
             raise ValueError("Message body is unavailable locally")
         scores = await decision.classify(message.get("subject", "") + "\n" + message.get("body", ""), args["labels"])
         return {"reference": args["reference"], "scores": scores, "calibrated": False}
-    if name == "search_messages" and not isinstance(mail, Demo):
-        indexed = indexer.search(args)
+    if name == "search_messages":
+        can_read_body = core.policies()["read_message"] == "auto"
+        indexed = indexer.search(args) if can_read_body and not isinstance(mail, Demo) else None
         if indexed is not None:
             return indexed
+        if not can_read_body:
+            args = {**args, "metadata_only": True}
     result = await mail.execute(name, args)
     if name == "read_message" and result.get("body_unavailable"):
         body = await asyncio.to_thread(local_store.body, result.get("folder_id"), result.get("header_message_id"))
@@ -94,8 +97,13 @@ async def list_folders() -> dict:
 
 @mcp.tool()
 async def search_messages(query: str = "", folder_id: str | None = None,
-                          limit: int = 30, cursor: str | None = None) -> dict:
-    """Search local mail. Continue with the returned cursor until null."""
+                          limit: int = 30, cursor: str | None = None, use_index: bool = False,
+                          sender: str | None = None, from_date: str | None = None,
+                          to_date: str | None = None) -> dict:
+    """Search live local mail. Opt into the potentially stale body index with use_index.
+    Continue with the returned cursor until null, even when a page has no matches.
+    Sender filters by author; dates use YYYY-MM-DD and include the end date.
+    """
     return await dispatch("search_messages", locals())
 
 

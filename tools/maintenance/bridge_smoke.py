@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix="private-ai-bridge-") as temp:
                 search = client.post("/mcp", headers={"Authorization": "Bearer " + core.secret("mcp"),
                     "Accept": "application/json, text/event-stream"}, json={
                     "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                    "params": {"name": "search_messages", "arguments": {"query": "Abonnement"}}})
+                    "params": {"name": "search_messages", "arguments": {"query": "Abonnement", "use_index": True}}})
                 search.raise_for_status()
                 assert "synthetic:1" in search.text and "snapshot_created" in search.text
                 action = core.stage("change_tags", {"reference": "synthetic:1", "add": ["Invoice"]})

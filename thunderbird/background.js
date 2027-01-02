@@ -56,30 +56,53 @@ function bodyText(part) {
     .replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&")
     .replace(/&lt;/gi,"<").replace(/&gt;/gi,">").slice(0,60000);
 }
+function searchDate(value, end=false) {
+  if(!value)return undefined;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error("Invalid search date");
+  const [year,month,day]=value.split("-").map(Number);
+  const date=new Date(year,month-1,day);
+  if(date.getFullYear()!==year || date.getMonth()!==month-1 || date.getDate()!==day)
+    throw Error("Invalid search date");
+  // Thunderbird's toDate is exclusive. Use the next local midnight, including DST changes.
+  if(end)date.setDate(date.getDate()+1);
+  else date.setTime(date.getTime()-1); // Include messages at local midnight.
+  return date;
+}
+function sortPage(page) {
+  if(!page)return page;
+  return {...page,messages:[...page.messages].sort((a,b)=>new Date(b.date)-new Date(a.date))};
+}
 async function search(args) {
   let state;
+  const filters=JSON.stringify([args.query||"",args.folder_id||null,args.sender||null,
+    args.from_date||null,args.to_date||null,!!args.metadata_only]);
   if(args.cursor) {
     state=cursors.get(args.cursor); cursors.delete(args.cursor);
-    if(!state || state.query!==args.query || state.folder!==(args.folder_id||null))
+    if(!state || state.filters!==filters)
       throw Error("Search cursor expired or does not match");
   } else {
     const queryInfo=args.folder_id?{folderId:args.folder_id}:{};
-    const page=await browser.messages.query(queryInfo);
-    state={query:args.query,folder:args.folder_id||null,page,index:0,skipped:0};
+    if(args.sender)queryInfo.author=args.sender;
+    const from=searchDate(args.from_date), to=searchDate(args.to_date,true);
+    if(from)queryInfo.fromDate=from;
+    if(to)queryInfo.toDate=to;
+    const page=sortPage(await browser.messages.query(queryInfo));
+    state={filters,page,index:0,skipped:0};
   }
   const messages=[], q=(args.query||"").toLocaleLowerCase();
   let scanned=0;
-  // Limit each request so the agent can continue a large search with a cursor.
-  while(state.page && messages.length<args.limit && scanned<20) {
+  // Metadata-only searches can scan more records without requesting message bodies.
+  const scanLimit=q?20:200;
+  while(state.page && messages.length<args.limit && scanned<scanLimit) {
     if(state.index>=state.page.messages.length) {
-      state.page=state.page.id?await browser.messages.continueList(state.page.id):null;
+      state.page=state.page.id?sortPage(await browser.messages.continueList(state.page.id)):null;
       state.index=0; continue;
     }
     const m=state.page.messages[state.index++]; scanned++;
     // Exclude synthetic unified folders and external messages without a real folder.
     if(!m.folder?.id)continue;
     let text=(m.subject+" "+m.author).toLocaleLowerCase();
-    if(q && !text.includes(q)) {
+    if(q && !text.includes(q) && !args.metadata_only) {
       try { text+=" "+(await getBody(m)).toLocaleLowerCase(); }
       catch(e) { state.skipped++; continue; }
     }
