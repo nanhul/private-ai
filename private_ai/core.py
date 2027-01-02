@@ -5,9 +5,10 @@ import secrets
 import sqlite3
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("LOCAL_AI_DATA", ROOT / "data")).resolve()
@@ -23,6 +24,18 @@ class Search(Strict):
     folder_id: str | None = None
     limit: int = Field(default=30, ge=1, le=100)
     cursor: str | None = None
+    use_index: bool = False
+    sender: str | None = Field(default=None, max_length=500)
+    from_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    to_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+    @model_validator(mode="after")
+    def valid_dates(self):
+        start = date.fromisoformat(self.from_date) if self.from_date else None
+        end = date.fromisoformat(self.to_date) if self.to_date else None
+        if start and end and start > end:
+            raise ValueError("Invalid date range")
+        return self
 
 
 class Read(Strict):

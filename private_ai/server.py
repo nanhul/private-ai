@@ -94,8 +94,13 @@ async def list_folders() -> dict:
 
 @mcp.tool()
 async def search_messages(query: str = "", folder_id: str | None = None,
-                          limit: int = 30, cursor: str | None = None) -> dict:
-    """Search local mail. Continue with the returned cursor until null."""
+                          limit: int = 30, cursor: str | None = None, use_index: bool = False,
+                          sender: str | None = None, from_date: str | None = None,
+                          to_date: str | None = None) -> dict:
+    """Search live local mail. Opt into the potentially stale body index with use_index.
+    Continue with the returned cursor until null, even when a page has no matches.
+    Sender filters by author; dates use YYYY-MM-DD and include the end date.
+    """
     return await dispatch("search_messages", locals())
 
 
