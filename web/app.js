@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 let csrf = "", lastActions = "", editing = false, selected = new Set(), settingsLoaded = false;
 let refreshInFlight = null, lastTurns = "";
 let lastConversations = "", chatBusy = false;
+let activeChatView = null;
 function newConversationId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
 }
@@ -50,6 +51,50 @@ function el(tag, text, cls) {
   return n;
 }
 function notice(s) { $("notice").textContent = s || ""; }
+function appendTurn(role, content) {
+  const turn = el("div", undefined, "turn " + role);
+  const body = el("div", undefined, role === "assistant" ? "markdown" : "");
+  turn.append(el("strong", role === "user" ? "Du" : "Private AI"), body);
+  if (role === "assistant") renderMarkdown(body, content);
+  else body.textContent = content;
+  $("turns").append(turn);
+  return {turn, body};
+}
+async function streamChat(message, id, onEvent) {
+  const response = await fetch("/api/chat/stream", {method: "POST",
+    headers: {"Content-Type": "application/json", "X-CSRF-Token": csrf},
+    body: JSON.stringify({message, conversation: id})});
+  if (!response.ok) {
+    if (response.status === 401) {
+      csrf = ""; $("workspace").hidden = true; $("login").hidden = false;
+      $("mode").textContent = ""; throw Error("Bitte melde dich erneut an.");
+    }
+    const data = await response.json().catch(() => ({}));
+    throw Error(data.error || data.detail || "Die Anfrage konnte nicht gesendet werden.");
+  }
+  if (!response.body) throw Error("Der Antwortstream ist nicht verfügbar.");
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let buffer = "", done = false;
+  try {
+    while (true) {
+      const part = await reader.read();
+      buffer += decoder.decode(part.value, {stream: !part.done});
+      const lines = buffer.split("\n"); buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.type === "error") throw Error(event.message || "Die Antwort wurde unterbrochen.");
+        if (event.type === "done") done = true;
+        onEvent(event);
+      }
+      if (part.done) break;
+    }
+    if (buffer.trim() || !done) throw Error("Die Antwort wurde unterbrochen.");
+  } finally {
+    if (!done) await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
 function button(text, fn, cls) {
   const b = el("button", text, cls);
   b.type = "button";
@@ -262,14 +307,12 @@ async function refreshState() {
   renderConversations(s.conversations || []);
   $("indexStatus").textContent = JSON.stringify(s.index);
   const turnsKey = JSON.stringify(s.turns);
-  if (turnsKey !== lastTurns) {
+  if (!activeChatView && turnsKey !== lastTurns) {
     const turns = $("turns");
     turns.replaceChildren();
     if (!s.turns.length) turns.append(el("p", "Noch keine Nachrichten.", "empty"));
     for (const t of s.turns) {
-      const turn = el("div", undefined, "turn " + (t.role === "user" ? "user" : "assistant"));
-      turn.append(el("strong", t.role === "user" ? "Du" : "Private AI"), el("div", t.content));
-      turns.append(turn);
+      appendTurn(t.role === "user" ? "user" : "assistant", t.content);
     }
     lastTurns = turnsKey;
   }
@@ -314,16 +357,51 @@ $("loginForm").onsubmit = async e => {
 };
 $("chatForm").onsubmit = async e => {
   e.preventDefault();
-  const message = $("message").value;
+  const message = $("message").value.trim();
+  if (!message || chatBusy) return;
   chatBusy = true; $("send").disabled = $("newChat").disabled = $("chatHistory").disabled = true;
-  notice("Die Anfrage wird bearbeitet …");
+  $("message").value = "";
+  $("turns").querySelector(".empty")?.remove();
+  appendTurn("user", message);
+  activeChatView = appendTurn("assistant", "");
+  activeChatView.turn.classList.toggle("streaming", true);
+  activeChatView.body.textContent = "Antwort wird vorbereitet …";
+  let text = "", frame = null;
+  const paint = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    if (activeChatView) renderMarkdown(activeChatView.body, text);
+  };
   try {
-    await api("chat", {message, conversation}); $("message").value = ""; notice("");
+    notice("");
+    await streamChat(message, conversation, event => {
+      if (event.type === "status" || event.type === "reset") {
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+        text = ""; activeChatView.body.textContent = event.message || "Antwort wird vorbereitet …";
+      } else if (event.type === "delta") {
+        text += event.text;
+        if (frame === null) frame = requestAnimationFrame(paint);
+      } else if (event.type === "done") { text = event.message; paint(); }
+    });
+    activeChatView = null; lastTurns = "";
     if (refreshInFlight) await refreshInFlight.catch(() => {});
     await refresh();
   }
-  catch (err) { notice(err.message); }
-  finally { chatBusy = false; $("send").disabled = $("newChat").disabled = $("chatHistory").disabled = false; }
+  catch (err) {
+    if (activeChatView) {
+      if (frame !== null) cancelAnimationFrame(frame);
+      activeChatView.body.textContent = text ? text + "\n\nAntwort unterbrochen." : "Nachricht konnte nicht abgeschlossen werden.";
+      if (!$("message").value) $("message").value = message;
+    }
+    notice(err.message);
+  }
+  finally {
+    if (frame !== null) cancelAnimationFrame(frame);
+    if (activeChatView) activeChatView.turn.classList.toggle("streaming", false);
+    activeChatView = null; chatBusy = false;
+    $("send").disabled = $("newChat").disabled = $("chatHistory").disabled = false;
+  }
 };
 $("newChat").onclick = async () => {
   if (chatBusy) return;
