@@ -75,7 +75,7 @@ function sortPage(page) {
 async function search(args) {
   let state;
   const filters=JSON.stringify([args.query||"",args.folder_id||null,args.sender||null,
-    args.from_date||null,args.to_date||null]);
+    args.from_date||null,args.to_date||null,!!args.metadata_only]);
   if(args.cursor) {
     state=cursors.get(args.cursor); cursors.delete(args.cursor);
     if(!state || state.filters!==filters)
@@ -102,7 +102,7 @@ async function search(args) {
     // Exclude synthetic unified folders and external messages without a real folder.
     if(!m.folder?.id)continue;
     let text=(m.subject+" "+m.author).toLocaleLowerCase();
-    if(q && !text.includes(q)) {
+    if(q && !text.includes(q) && !args.metadata_only) {
       try { text+=" "+(await getBody(m)).toLocaleLowerCase(); }
       catch(e) { state.skipped++; continue; }
     }

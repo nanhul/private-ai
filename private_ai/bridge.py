@@ -95,7 +95,7 @@ class Demo:
             q = args["query"].casefold()
             rows = [m for m in self.messages if
                     (not args["folder_id"] or m["folder_id"] == args["folder_id"]) and
-                    q in (m["subject"] + " " + m["body"] + " " + m["author"]).casefold()]
+                    q in (m["subject"] + " " + ("" if args.get("metadata_only") else m["body"]) + " " + m["author"]).casefold()]
             offset = int(args["cursor"] or "0")
             page = rows[offset:offset + args["limit"]]
             return {"messages": [{k: v for k, v in m.items() if k != "body"} for m in page],

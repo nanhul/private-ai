@@ -64,10 +64,13 @@ async def execute(name, args):
             raise ValueError("Message body is unavailable locally")
         scores = await decision.classify(message.get("subject", "") + "\n" + message.get("body", ""), args["labels"])
         return {"reference": args["reference"], "scores": scores, "calibrated": False}
-    if name == "search_messages" and not isinstance(mail, Demo):
-        indexed = indexer.search(args)
+    if name == "search_messages":
+        can_read_body = core.policies()["read_message"] == "auto"
+        indexed = indexer.search(args) if can_read_body and not isinstance(mail, Demo) else None
         if indexed is not None:
             return indexed
+        if not can_read_body:
+            args = {**args, "metadata_only": True}
     result = await mail.execute(name, args)
     if name == "read_message" and result.get("body_unavailable"):
         body = await asyncio.to_thread(local_store.body, result.get("folder_id"), result.get("header_message_id"))
