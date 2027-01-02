@@ -150,6 +150,7 @@ body:has(#workspace:not([hidden]) #pane-chat:not([hidden])) {
   overflow: hidden;
 }
 body:has(#workspace:not([hidden]) #pane-chat:not([hidden])) .masthead { flex: 0 0 auto; }
+body:has(#workspace:not([hidden]) #pane-chat:not([hidden])) main { width: 100%; }
 body:has(#workspace:not([hidden]) #pane-chat:not([hidden])) main,
 #workspace:has(#pane-chat:not([hidden])),
 #pane-chat:not([hidden]) {
