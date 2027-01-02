@@ -21,6 +21,7 @@ from private_ai import local_store
 from private_ai import bridge_security
 from private_ai.chat_stream import model_events
 from private_ai.data_lock import acquire_server_lock
+from private_ai.runtime_status import local_ollama_url
 from private_ai.ports import assistant_port
 from private_ai.bridge import Broker, Demo
 
@@ -595,7 +596,10 @@ async def run_chat_events(prompt, conversation, progress):
         read_results = {}
         staged_results = {}
         repeated_calls = 0
-        async with httpx.AsyncClient(base_url=os.environ.get("LOCAL_AI_OLLAMA_URL", "http://127.0.0.1:11435"), timeout=180, trust_env=False) as client:
+        ollama_url = local_ollama_url()
+        if not ollama_url:
+            raise ValueError("The local model endpoint must use loopback HTTP")
+        async with httpx.AsyncClient(base_url=ollama_url, timeout=180, trust_env=False) as client:
             # Require an installed local model. Cloud names and remote model metadata are rejected.
             tags = await client.get("/api/tags")
             tags.raise_for_status()
