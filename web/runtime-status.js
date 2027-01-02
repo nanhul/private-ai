@@ -6,6 +6,7 @@
   if (!turns || !workspace) return;
   const panel = document.createElement("details");
   panel.className = "runtime-status";
+  panel.open = true;
   const summary = document.createElement("summary");
   summary.textContent = "Lokaler Systemstatus";
   const values = document.createElement("dl");

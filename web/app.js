@@ -467,6 +467,12 @@ async function runChat(message) {
     await runChat(next);
   }
 }
+$("message").onkeydown = e => {
+  if (e.key === "Enter" && e.ctrlKey && !e.isComposing && !e.repeat) {
+    e.preventDefault();
+    $("chatForm").requestSubmit();
+  }
+};
 $("chatForm").onsubmit = async e => {
   e.preventDefault();
   const message = $("message").value.trim();
