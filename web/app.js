@@ -86,6 +86,7 @@ function appendTurn(role, content, activity = []) {
   if (role === "assistant") renderMarkdown(body, content);
   else body.textContent = content;
   $("turns").append(turn);
+  $("turns").scrollTop = $("turns").scrollHeight;
   const view = {turn, body};
   if (role === "assistant") for (const event of activity || []) toolActivity(view, event);
   return view;
@@ -421,7 +422,10 @@ async function runChat(message) {
   const paint = () => {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
+    const turns = $("turns");
+    const atBottom = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 48;
     if (activeChatView) renderMarkdown(activeChatView.body, text);
+    if (atBottom) turns.scrollTop = turns.scrollHeight;
   };
   try {
     notice("");
