@@ -149,6 +149,18 @@ input:not([type="checkbox"]):focus, textarea:focus, select:focus { border-color:
 }
 .turn > strong { display: block; margin-bottom: 4px; font-size: .9rem; }
 .turn > div, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn > .markdown { white-space: normal; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre { margin: .65em 0; }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: .9em 0 .4em; }
+.markdown blockquote { border-left: 3px solid var(--line); padding-left: 12px; color: var(--muted); }
+.markdown code { background: var(--subtle); border-radius: 4px; padding: 1px 4px; }
+.markdown pre code { padding: 0; }
+.markdown-table { overflow-x: auto; }
+.markdown table { border-collapse: collapse; }
+.markdown th, .markdown td { border: 1px solid var(--line); padding: 5px 9px; text-align: left; }
+.turn.streaming { border-color: var(--accent); }
 .turn.user { background: var(--accent-soft); border-color: #b9ccec; }
 .card {
   border: 1px solid var(--line);

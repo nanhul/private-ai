@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
@@ -19,6 +19,7 @@ from private_ai import indexer
 from private_ai import decision
 from private_ai import local_store
 from private_ai import bridge_security
+from private_ai.chat_stream import model_events
 from private_ai.data_lock import acquire_server_lock
 from private_ai.ports import assistant_port
 from private_ai.bridge import Broker, Demo
@@ -266,6 +267,11 @@ async def queue_filter_js():
     return FileResponse(STATIC / "queue-filter.js", media_type="text/javascript")
 
 
+@app.get("/markdown.js")
+async def markdown_js():
+    return FileResponse(STATIC / "markdown.js", media_type="text/javascript")
+
+
 @app.get("/style.css")
 async def css():
     return FileResponse(STATIC / "style.css", media_type="text/css")
@@ -480,16 +486,20 @@ async def reply(request: Request):
     return bridge_response(request, {"ok": True})
 
 
-@app.post("/api/chat")
-async def chat(request: Request):
+async def chat_input(request):
     b = await request.json()
     prompt = str(b.get("message", "")).strip()
     conversation = core.conversation_id(b.get("conversation", "legacy"))
     if not prompt or len(prompt) > 12000:
         raise ValueError("Invalid message")
+    return prompt, conversation
+
+
+async def chat_events(prompt, conversation):
     if chat_lock.locked():
         raise HTTPException(409, "A chat request is already running")
     async with chat_lock:
+        yield {"type": "status", "message": "Die Anfrage wird bearbeitet …"}
         model = core.setting("model", "qwen3.5:9b-q4_K_M")
         # Refuse remote model aliases even if the local Ollama server supports them.
         if "cloud" in model.lower():
@@ -519,10 +529,12 @@ async def chat(request: Request):
             if not local or local.get("remote_model") or local.get("remote_host"):
                 raise ValueError("Selected model is not installed locally")
             for _ in range(12):
-                res = await client.post("/api/chat", json={"model": model, "messages": messages,
-                                                          "tools": tools, "stream": False})
-                res.raise_for_status()
-                msg = res.json()["message"]
+                msg = None
+                async for event in model_events(client, {"model": model, "messages": messages, "tools": tools}):
+                    if event["type"] == "message":
+                        msg = event["message"]
+                    else:
+                        yield event
                 calls = msg.get("tool_calls", [])
                 if not calls:
                     final = msg.get("content", "")
@@ -578,16 +590,46 @@ async def chat(request: Request):
                 messages.append({"role": "user", "content": "Summarize the evidence gathered so far in the user's language. "
                     "Cite references, explain any incomplete search, and report only actions actually staged. "
                     "Do not request more tools."})
-                res = await client.post("/api/chat", json={"model": model, "messages": messages,
-                                                          "stream": False, "think": False})
-                res.raise_for_status()
-                final = res.json()["message"].get("content", "")
+                async for event in model_events(client, {"model": model, "messages": messages, "think": False}):
+                    if event["type"] == "message":
+                        final = event["message"].get("content", "")
+                    else:
+                        yield event
         if final is None:
             final = "Tool call limit reached. Please narrow the request."
         core.add_turn("user", prompt, conversation)
         core.add_turn("assistant", final, conversation)
         core.cleanup()
-        return {"message": final}
+        yield {"type": "done", "message": final}
+
+
+@app.post("/api/chat")
+async def chat(request: Request):
+    prompt, conversation = await chat_input(request)
+    final = None
+    async for event in chat_events(prompt, conversation):
+        if event["type"] == "done":
+            final = event["message"]
+    return {"message": final}
+
+
+@app.post("/api/chat/stream")
+async def stream_chat(request: Request):
+    prompt, conversation = await chat_input(request)
+
+    async def stream():
+        try:
+            async for event in chat_events(prompt, conversation):
+                yield core.dumps(event) + "\n"
+        except HTTPException as exc:
+            yield core.dumps({"type": "error", "message": str(exc.detail)}) + "\n"
+        except ValueError:
+            yield core.dumps({"type": "error", "message": "Die Anfrage konnte nicht verarbeitet werden. Prüfe Modell und Einstellungen."}) + "\n"
+        except Exception:
+            yield core.dumps({"type": "error", "message": "Die lokale Antwort wurde unterbrochen. Prüfe die Verbindung zu Ollama."}) + "\n"
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson",
+                             headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
 
 
 app.mount("/", mcp_app)

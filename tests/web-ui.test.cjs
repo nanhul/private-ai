@@ -8,8 +8,9 @@ const vm = require("node:vm");
 const web = path.join(__dirname, "../web");
 const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(web, "app.js"), "utf8");
+const markdown = fs.readFileSync(path.join(web, "markdown.js"), "utf8");
 
-function fixture(state = {actions: [], turns: [], conversations: [], policies: {}, index: {}, bridge_connected: true}) {
+function fixture(state = {actions: [], turns: [], conversations: [], policies: {}, index: {}, bridge_connected: true}, chatResponse) {
   const elements = new Map(), listeners = new Map(), requests = [];
   class Element {
     constructor(tag) {
@@ -19,6 +20,8 @@ function fixture(state = {actions: [], turns: [], conversations: [], policies: {
       this.dataset = {};
       this.classList = {toggle() {}};
     }
+    get childNodes() { return this.children; }
+    querySelector() { return null; }
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     setAttribute(name, value) { this.attributes[name] = value; }
@@ -42,6 +45,7 @@ function fixture(state = {actions: [], turns: [], conversations: [], policies: {
   const fetch = async (url, options) => {
     if (url === "/api/session") return new Promise(() => {});
     requests.push({url, options});
+    if (url === "/api/chat/stream" && chatResponse) return chatResponse();
     const data = url.startsWith("/api/state?")
       ? state
       : {status: "denied"};
@@ -50,7 +54,9 @@ function fixture(state = {actions: [], turns: [], conversations: [], policies: {
   const storage = new Map();
   const sessionStorage = {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)};
   const context = vm.createContext({document, window, location, fetch, sessionStorage, crypto: require("node:crypto").webcrypto,
-    confirm: () => confirmed, alert() {}, setInterval() {}});
+    confirm: () => confirmed, alert() {}, setInterval() {}, URL, TextDecoder,
+    requestAnimationFrame: fn => setTimeout(fn, 0), cancelAnimationFrame: clearTimeout});
+  vm.runInContext(markdown, context);
   vm.runInContext(script, context);
   return {context, elements, requests, location, listeners, storage, setConfirm(value) { confirmed = value; }};
 }
@@ -70,6 +76,26 @@ test("new chats are isolated and previous chats remain selectable", async () => 
   await f.elements.get("chatHistory").onchange();
   assert.equal(f.storage.get("private-ai-conversation"), "legacy");
   assert.ok(f.requests.some(r => r.url === "/api/state?conversation=legacy"));
+});
+
+test("submitting shows the message immediately and renders the streamed answer", async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const f = fixture(undefined, () => pending);
+  f.elements.get("message").value = "Hallo";
+  const submitted = f.elements.get("chatForm").onsubmit({preventDefault() {}});
+  assert.equal(f.elements.get("message").value, "");
+  assert.equal(f.elements.get("turns").children[0].children[1].textContent, "Hallo");
+  assert.equal(f.elements.get("send").disabled, true);
+  const bytes = new TextEncoder().encode('{"type":"delta","text":"## Grüße"}\n{"type":"done","message":"## Grüße"}\n');
+  const body = new ReadableStream({start(controller) {
+    for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+    controller.close();
+  }});
+  release({ok: true, body});
+  await submitted;
+  assert.equal(f.elements.get("send").disabled, false);
+  assert.ok(f.requests.some(r => r.url === "/api/chat/stream"));
 });
 
 test("panes support mouse and keyboard navigation", () => {
