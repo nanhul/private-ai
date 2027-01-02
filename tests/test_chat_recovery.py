@@ -61,11 +61,12 @@ def test_tool_failure_is_visible_persisted_and_available_to_followup(monkeypatch
 
     async def run():
         first = [event async for event in server.chat_events("Synthetische Suche", "a" * 32)]
+        core.set_setting("context_length", 32768)
         second = [event async for event in server.chat_events("Warum?", "a" * 32)]
         return first, second
 
     first, _ = asyncio.run(run())
-    assert all(p["options"]["num_ctx"] == 16384 for p in payloads)
+    assert [p["options"]["num_ctx"] for p in payloads] == [16384, 16384, 32768]
     assert [e["state"] for e in first if e["type"] == "tool"] == ["running", "error"]
     assert "timeout" in payloads[1]["messages"][-1]["content"]
     assert "sensitive message content" not in str(payloads)
