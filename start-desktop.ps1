@@ -10,6 +10,7 @@ param([switch]$FromShortcut)
 
 $ErrorActionPreference = 'Stop'
 $project = $PSScriptRoot
+Set-Location -LiteralPath $project
 $python = Join-Path $project '.venv\Scripts\python.exe'
 $supervisor = Join-Path $project 'launch.py'
 $mutex = $null
@@ -39,17 +40,20 @@ try {
     }
     if (-not $ownsMutex) { throw 'Private AI wird bereits gestartet. Bitte warte auf das andere Fenster.' }
 
-    & $python (Join-Path $project 'private_ai\data_lock.py') check
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Private AI verwendet dieses Datenverzeichnis bereits oder die Sperre konnte nicht geprüft werden.'
-    }
-    . (Join-Path $project 'desktop-ownership.ps1')
     $port = 8765
     $env:LOCAL_AI_ASSISTANT_PORT = [string]$port
     & $python (Join-Path $project 'private_ai\service_probe.py') assistant
     if ($LASTEXITCODE -eq 0) {
         throw 'Private AI läuft bereits. Öffne die Oberfläche bei Bedarf manuell.'
     }
+    Write-Host 'Die Datensperre wird geprüft …'
+    & $python (Join-Path $project 'private_ai\data_lock.py') check
+    switch ($LASTEXITCODE) {
+        0 { }
+        1 { throw 'Ein anderer Assistent verwendet das Datenverzeichnis. Beende ihn im ursprünglichen Startfenster und versuche es erneut.' }
+        default { throw 'Die Datensperre konnte nicht geprüft werden. Prüfe, ob das Datenverzeichnis vorhanden und beschreibbar ist.' }
+    }
+    . (Join-Path $project 'desktop-ownership.ps1')
     $portHelper = Join-Path $project 'private_ai\ports.py'
     & $python $portHelper available $port
     if ($LASTEXITCODE -ne 0) {

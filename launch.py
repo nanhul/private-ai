@@ -139,14 +139,23 @@ def select_port(args):
 
 def run(args, reporter):
     # Import application dependencies after the initial status is available.
-    from private_ai import core
-    from private_ai.data_lock import available as data_available
+    try:
+        from private_ai import core
+    except OSError as exc:
+        raise StartupError("Das Datenverzeichnis konnte nicht vorbereitet werden. "
+                           "Prüfe, ob es vorhanden und beschreibbar ist.", "initializing") from exc
+    from private_ai.data_lock import wait_status
     from private_ai.desktop_guard import ensure_assistant
     from private_ai.service_probe import status
     from private_ai.windows_job import enable_crash_cleanup
 
-    if not data_available(core.DATA):
-        raise StartupError("Ein anderer Assistent verwendet dieses Datenverzeichnis oder die Sperre konnte nicht geprüft werden.")
+    lock_state = wait_status(core.DATA)
+    if lock_state == "busy":
+        raise StartupError("Ein anderer Assistent verwendet das Datenverzeichnis. "
+                           "Beende ihn im ursprünglichen Startfenster und versuche es erneut.")
+    if lock_state != "available":
+        raise StartupError("Die Datensperre konnte nicht geprüft werden. Prüfe, ob das "
+                           "Datenverzeichnis vorhanden und beschreibbar ist.")
     port = select_port(args)
     logdir = core.DATA / "logs"
     logdir.mkdir(parents=True, exist_ok=True)
