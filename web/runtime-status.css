@@ -1,0 +1,15 @@
+.runtime-status {
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.runtime-status summary { cursor: pointer; color: var(--muted); }
+.runtime-status dl {
+  display: grid;
+  grid-template-columns: minmax(110px, auto) 1fr;
+  gap: 4px 14px;
+}
+.runtime-status dt { font-weight: 600; }
+.runtime-status dd { margin: 0; overflow-wrap: anywhere; }
+.runtime-status p { font-size: .9rem; }

@@ -4,6 +4,8 @@ let csrf = "", lastActions = "", editing = false, selected = new Set(), settings
 let refreshInFlight = null, lastTurns = "";
 let lastConversations = "", chatBusy = false;
 let activeChatView = null;
+let queuedFollowup = null;
+const unconfirmedTurns = new Map();
 function newConversationId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
 }
@@ -51,14 +53,42 @@ function el(tag, text, cls) {
   return n;
 }
 function notice(s) { $("notice").textContent = s || ""; }
-function appendTurn(role, content) {
+function toolActivity(view, event) {
+  if (!event || event.type !== "tool" || typeof event.name !== "string" ||
+      !["running", "success", "error"].includes(event.state)) return;
+  if (!view.activity) {
+    const details = el("details", undefined, "tool-activity");
+    const summary = el("summary", "Werkzeugaktivität");
+    const list = el("ul");
+    details.append(summary, list);
+    view.turn.append(details);
+    view.activity = {details, list, items: []};
+  }
+  const activity = view.activity;
+  let item = event.state === "running" ? null : [...activity.items].reverse()
+    .find(x => x.name === event.name && x.state === "running");
+  if (!item) {
+    item = {name: event.name, node: el("li")};
+    activity.items.push(item); activity.list.append(item.node);
+  }
+  item.state = event.state;
+  const label = policyNames[event.name] || ({list_pending_actions: "Offene Aktionen ansehen",
+    stage_action: "Aktion vorbereiten", stage_batch: "Aktionen vorbereiten",
+    edit_pending_action: "Vorschlag bearbeiten", remove_pending_action: "Vorschlag entfernen"})[event.name] || event.name;
+  const state = {running: "Läuft …", success: "Erledigt", error: "Fehlgeschlagen"}[event.state];
+  item.node.textContent = label + " · " + state + (event.message ? " · " + event.message : "");
+  if (event.state === "running") activity.details.open = true;
+}
+function appendTurn(role, content, activity = []) {
   const turn = el("div", undefined, "turn " + role);
   const body = el("div", undefined, role === "assistant" ? "markdown" : "");
   turn.append(el("strong", role === "user" ? "Du" : "Private AI"), body);
   if (role === "assistant") renderMarkdown(body, content);
   else body.textContent = content;
   $("turns").append(turn);
-  return {turn, body};
+  const view = {turn, body};
+  if (role === "assistant") for (const event of activity || []) toolActivity(view, event);
+  return view;
 }
 async function streamChat(message, id, onEvent) {
   const response = await fetch("/api/chat/stream", {method: "POST",
@@ -83,7 +113,11 @@ async function streamChat(message, id, onEvent) {
       for (const line of lines) {
         if (!line.trim()) continue;
         const event = JSON.parse(line);
-        if (event.type === "error") throw Error(event.message || "Die Antwort wurde unterbrochen.");
+        if (event.type === "error") {
+          const error = Error(event.message || "Die Antwort wurde unterbrochen.");
+          error.persisted = event.persisted === true;
+          throw error;
+        }
         if (event.type === "done") done = true;
         onEvent(event);
       }
@@ -306,13 +340,22 @@ async function refreshState() {
   $("bridgeHelp").hidden = !!s.demo || !!s.bridge_connected;
   renderConversations(s.conversations || []);
   $("indexStatus").textContent = JSON.stringify(s.index);
-  const turnsKey = JSON.stringify(s.turns);
+  const local = unconfirmedTurns.get(requestedConversation) || [];
+  const remaining = local.filter(entry => !s.turns.some(t => t.role === "user" && t.content === entry.message &&
+    t.id && !entry.knownIds.has(t.id)));
+  if (remaining.length) unconfirmedTurns.set(requestedConversation, remaining);
+  else unconfirmedTurns.delete(requestedConversation);
+  const visibleTurns = [...s.turns, ...remaining.flatMap(entry => [
+    {role: "user", content: entry.message},
+    {role: "assistant", content: "Übertragung nicht bestätigt. Prüfe den Verlauf, bevor du die Nachricht erneut sendest."}
+  ])];
+  const turnsKey = JSON.stringify(visibleTurns);
   if (!activeChatView && turnsKey !== lastTurns) {
     const turns = $("turns");
     turns.replaceChildren();
-    if (!s.turns.length) turns.append(el("p", "Noch keine Nachrichten.", "empty"));
-    for (const t of s.turns) {
-      appendTurn(t.role === "user" ? "user" : "assistant", t.content);
+    if (!visibleTurns.length) turns.append(el("p", "Noch keine Nachrichten.", "empty"));
+    for (const t of visibleTurns) {
+      appendTurn(t.role === "user" ? "user" : "assistant", t.content, t.activity);
     }
     lastTurns = turnsKey;
   }
@@ -355,18 +398,25 @@ $("loginForm").onsubmit = async e => {
     csrf = r.csrf; $("token").value = ""; await refresh();
   } catch (err) { alert(err.message); }
 };
-$("chatForm").onsubmit = async e => {
-  e.preventDefault();
-  const message = $("message").value.trim();
-  if (!message || chatBusy) return;
-  chatBusy = true; $("send").disabled = $("newChat").disabled = $("chatHistory").disabled = true;
-  $("message").value = "";
+function updateChatControls() {
+  $("send").disabled = !!queuedFollowup;
+  $("send").textContent = chatBusy ? "Folgefrage vormerken" : "Senden";
+  $("newChat").disabled = $("chatHistory").disabled = chatBusy || !!queuedFollowup;
+  $("queuedFollowup").hidden = !queuedFollowup;
+  $("queuedText").textContent = queuedFollowup || "";
+  $("queuedStatus").textContent = chatBusy ? "Wird nach der laufenden Antwort gesendet." :
+    "Die vorige Antwort wurde unterbrochen. Du kannst die Folgefrage jetzt senden oder bearbeiten.";
+  $("sendQueued").hidden = chatBusy || !queuedFollowup;
+}
+async function runChat(message) {
+  const knownIds = new Set(JSON.parse(lastTurns || "[]").map(t => t.id));
+  chatBusy = true; updateChatControls();
   $("turns").querySelector(".empty")?.remove();
   appendTurn("user", message);
   activeChatView = appendTurn("assistant", "");
   activeChatView.turn.classList.toggle("streaming", true);
   activeChatView.body.textContent = "Antwort wird vorbereitet …";
-  let text = "", frame = null;
+  let text = "", frame = null, completed = false;
   const paint = () => {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
@@ -379,29 +429,62 @@ $("chatForm").onsubmit = async e => {
         if (frame !== null) cancelAnimationFrame(frame);
         frame = null;
         text = ""; activeChatView.body.textContent = event.message || "Antwort wird vorbereitet …";
+      } else if (event.type === "tool") {
+        toolActivity(activeChatView, event);
       } else if (event.type === "delta") {
         text += event.text;
         if (frame === null) frame = requestAnimationFrame(paint);
       } else if (event.type === "done") { text = event.message; paint(); }
     });
+    completed = true;
     activeChatView = null; lastTurns = "";
     if (refreshInFlight) await refreshInFlight.catch(() => {});
-    await refresh();
+    await refresh().catch(err => notice(err.message));
   }
   catch (err) {
+    if (!err.persisted) {
+      const entries = unconfirmedTurns.get(conversation) || [];
+      entries.push({message, knownIds}); unconfirmedTurns.set(conversation, entries);
+    }
     if (activeChatView) {
       if (frame !== null) cancelAnimationFrame(frame);
       activeChatView.body.textContent = text ? text + "\n\nAntwort unterbrochen." : "Nachricht konnte nicht abgeschlossen werden.";
-      if (!$("message").value) $("message").value = message;
     }
     notice(err.message);
+    lastTurns = "";
+    activeChatView = null;
+    if (refreshInFlight) await refreshInFlight.catch(() => {});
+    await refresh().catch(() => {});
   }
   finally {
     if (frame !== null) cancelAnimationFrame(frame);
     if (activeChatView) activeChatView.turn.classList.toggle("streaming", false);
     activeChatView = null; chatBusy = false;
-    $("send").disabled = $("newChat").disabled = $("chatHistory").disabled = false;
+    updateChatControls();
   }
+  if (completed && queuedFollowup) {
+    const next = queuedFollowup; queuedFollowup = null;
+    await runChat(next);
+  }
+}
+$("chatForm").onsubmit = async e => {
+  e.preventDefault();
+  const message = $("message").value.trim();
+  if (!message || queuedFollowup) return;
+  $("message").value = "";
+  if (chatBusy) { queuedFollowup = message; updateChatControls(); return; }
+  await runChat(message);
+};
+$("editQueued").onclick = () => {
+  if (!queuedFollowup) return;
+  const draft = $("message").value;
+  $("message").value = queuedFollowup + (draft ? "\n" + draft : "");
+  queuedFollowup = null; updateChatControls(); $("message").focus();
+};
+$("sendQueued").onclick = async () => {
+  if (chatBusy || !queuedFollowup) return;
+  const next = queuedFollowup; queuedFollowup = null;
+  await runChat(next);
 };
 $("newChat").onclick = async () => {
   if (chatBusy) return;

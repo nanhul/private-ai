@@ -89,6 +89,8 @@ def init():
         """)
         if "conversation" not in {row["name"] for row in db.execute("PRAGMA table_info(turns)")}:
             db.execute("ALTER TABLE turns ADD COLUMN conversation TEXT")
+        if "activity" not in {row["name"] for row in db.execute("PRAGMA table_info(turns)")}:
+            db.execute("ALTER TABLE turns ADD COLUMN activity TEXT")
         db.execute("CREATE INDEX IF NOT EXISTS turns_conversation ON turns(conversation, created)")
 
 
@@ -252,11 +254,18 @@ def conversation_id(value):
     raise ValueError("Invalid conversation")
 
 
-def add_turn(role, content, conversation="legacy"):
+def add_turn(role, content, conversation="legacy", activity=None):
     conversation = conversation_id(conversation)
     with connect() as db:
-        db.execute("INSERT INTO turns (id,role,content,created,conversation) VALUES (?,?,?,?,?)",
-                   (uid(), role, content, time.time(), None if conversation == "legacy" else conversation))
+        db.execute("INSERT INTO turns (id,role,content,created,conversation,activity) VALUES (?,?,?,?,?,?)",
+                   (uid(), role, content, time.time(), None if conversation == "legacy" else conversation,
+                    dumps(activity) if activity else None))
+
+
+def turn_row(row):
+    result = dict(row)
+    result["activity"] = json.loads(result["activity"]) if result.get("activity") else []
+    return result
 
 
 def turns(limit=None, conversation=None):
@@ -267,10 +276,10 @@ def turns(limit=None, conversation=None):
             " WHERE conversation=?", (conversation,))
     with connect() as db:
         if limit is None:
-            return [dict(r) for r in db.execute("SELECT * FROM turns" + where + " ORDER BY created, rowid", params)]
+            return [turn_row(r) for r in db.execute("SELECT * FROM turns" + where + " ORDER BY created, rowid", params)]
         rows = db.execute("SELECT * FROM turns" + where + " ORDER BY created DESC, rowid DESC LIMIT ?",
                           (*params, max(0, int(limit)))).fetchall()
-        return [dict(r) for r in reversed(rows)]
+        return [turn_row(r) for r in reversed(rows)]
 
 
 def conversations():
