@@ -137,3 +137,17 @@ def test_linked_source_file_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="regular file"):
         package_extension.package(source, output)
     assert not output.exists()
+
+
+def test_version_read_rejects_linked_manifest(tmp_path):
+    source = make_source(tmp_path)
+    manifest = source / "manifest.json"
+    manifest.unlink()
+    outside = tmp_path / "outside.json"
+    outside.write_text('{"version":"0.3.0"}', encoding="utf-8")
+    try:
+        manifest.symlink_to(outside)
+    except OSError:
+        pytest.skip("Creating symlinks requires permission")
+    with pytest.raises(ValueError, match="regular file"):
+        package_extension.default_output(source)
