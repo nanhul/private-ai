@@ -75,3 +75,13 @@ def test_stream_endpoint_requires_session_and_csrf(monkeypatch):
         assert response.status_code == 200
         assert [json.loads(line)["type"] for line in response.text.splitlines()] == ["delta", "done"]
         assert client.post("/api/chat", json=payload, headers={"X-CSRF-Token": csrf}).json() == {"message": "Hallo"}
+
+
+def test_markdown_script_is_served_before_app_script():
+    with closing(TestClient(server.app, base_url="http://127.0.0.1:8765")) as client:
+        page = client.get("/").text
+        assert page.index('/markdown.js') < page.index('/app.js')
+        response = client.get("/markdown.js")
+        assert response.status_code == 200
+        assert "javascript" in response.headers["content-type"]
+        assert "function renderMarkdown" in response.text

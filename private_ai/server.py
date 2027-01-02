@@ -267,6 +267,11 @@ async def queue_filter_js():
     return FileResponse(STATIC / "queue-filter.js", media_type="text/javascript")
 
 
+@app.get("/markdown.js")
+async def markdown_js():
+    return FileResponse(STATIC / "markdown.js", media_type="text/javascript")
+
+
 @app.get("/style.css")
 async def css():
     return FileResponse(STATIC / "style.css", media_type="text/css")
