@@ -13,3 +13,16 @@
 .runtime-status dt { font-weight: 600; }
 .runtime-status dd { margin: 0; overflow-wrap: anywhere; }
 .runtime-status p { font-size: .9rem; }
+@media (min-width: 1650px) {
+  .runtime-status {
+    position: fixed;
+    top: 180px;
+    right: calc(50% + 590px);
+    width: min(230px, calc((100vw - 1200px) / 2));
+    max-height: calc(100vh - 200px);
+    overflow: auto;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .runtime-status dl { grid-template-columns: 1fr; }
+}

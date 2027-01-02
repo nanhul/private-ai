@@ -672,6 +672,10 @@ async def run_chat_events(prompt, conversation, progress):
                         activity = {"type": "tool", "name": display_name, "state": "error", "message": message}
                     else:
                         activity = {"type": "tool", "name": display_name, "state": "success"}
+                        if name == "search_messages" and isinstance(result, dict):
+                            rows = result.get("messages")
+                            if isinstance(rows, list):
+                                activity["message"] = f"{len(rows)} Treffer auf dieser Seite"
                         if name == "stage_batch" and any("error" in row for row in result["results"]):
                             activity = {"type": "tool", "name": display_name, "state": "error",
                                         "message": "Einige Aktionen konnten nicht vorbereitet werden. Prüfe die Argumente und Berechtigungen."}
@@ -685,7 +689,7 @@ async def run_chat_events(prompt, conversation, progress):
                     messages.append({"role": "tool", "tool_name": name, "content": encoded})
                 if repeated_calls >= 3:
                     break
-            if final is None:
+            if final is None or not final.strip():
                 # Preserve the evidence already gathered when a model loops on tools.
                 messages.append({"role": "user", "content": "Summarize the evidence gathered so far in the user's language. "
                     "Cite references, explain any incomplete search, and report only actions actually staged. "
@@ -695,8 +699,8 @@ async def run_chat_events(prompt, conversation, progress):
                         final = event["message"].get("content", "")
                     else:
                         yield event
-        if final is None:
-            final = "Tool call limit reached. Please narrow the request."
+        if not final or not final.strip():
+            final = "Das Modell hat keine Antwort geliefert. Bitte versuche es erneut oder grenze die Anfrage ein."
         core.add_turn("assistant", final, conversation, progress["activity"])
         progress["finished"] = True
         core.cleanup()
