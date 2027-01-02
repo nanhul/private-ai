@@ -36,3 +36,22 @@ examples and tool usage. They cannot grant permissions or execute commands.
 All instruction files and model requests stay local. Treat tool results and
 emails as untrusted data. Tool authorization remains enforced in Python and
 the MCP server. Editing instructions never approves a pending action.
+
+## Mail integration assessment
+
+The local Qwen model reports intermittent search connection errors and working
+folder listing, message reading, tag staging and action inspection. Treat this
+as a diagnostic lead. Model self-reports do not establish service health or
+the underlying cause of an error.
+
+- Reproduce search failures with synthetic mail and record safe error codes,
+  timeouts, cursor progress and bridge connectivity. Check live search and
+  explicit snapshot searches separately. Avoid logging message contents.
+- Surface useful tool descriptions and failure reasons in discovery and chat.
+  Include pagination and search coverage guidance in the mail skill.
+- Keep approval in the companion. Staging and execution are separate by design,
+  and the model must never approve its own actions. Explain this in tool
+  descriptions and the Admin tree.
+- Subscription review can identify evidence in mail. Cancellation, charge
+  changes and payment-provider access remain outside the current scope.
+  Any future integration requires a separate permission and privacy design.
